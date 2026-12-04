@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { hashPassword } from '../auth.js';
 import { config } from '../config.js';
-import { pool, withTransaction } from '../db/connection.js';
+import { pool } from '../db/connection.js';
+import { auditedTransaction } from '../services/operations.js';
 import { HttpError, notFound, parseId, validate } from '../http.js';
 
 export const usuariosRouter = Router();
@@ -47,7 +48,7 @@ usuariosRouter.post('/', async (req, res) => {
     throw new HttpError(400, 'La contraseña es obligatoria cuando la autenticación está activa');
   }
   const passwordHash = await hashPassword(data.password ?? 'dev-only-password');
-  const row = await withTransaction(async (client) => {
+  const row = await auditedTransaction(req, async (client) => {
     const result = await client.query(
       `INSERT INTO usuarios (nombre, usuario, password_hash, rol, activo)
        VALUES ($1, $2, $3, $4, $5)
@@ -62,7 +63,7 @@ usuariosRouter.post('/', async (req, res) => {
 usuariosRouter.put('/:id', async (req, res) => {
   const id = parseId(req.params.id);
   const data = validate(userSchema, req.body);
-  const row = await withTransaction(async (client) => {
+  const row = await auditedTransaction(req, async (client) => {
     const result = data.password
       ? await client.query(
         `UPDATE usuarios
@@ -86,7 +87,7 @@ usuariosRouter.put('/:id', async (req, res) => {
 
 usuariosRouter.delete('/:id', async (req, res) => {
   const id = parseId(req.params.id);
-  const row = await withTransaction(async (client) => {
+  const row = await auditedTransaction(req, async (client) => {
     const result = await client.query(
       `UPDATE usuarios SET activo = false WHERE id = $1
        RETURNING id, nombre, usuario, rol, activo`,

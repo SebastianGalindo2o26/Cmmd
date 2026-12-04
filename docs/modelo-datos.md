@@ -11,6 +11,9 @@ erDiagram
   MODIFICADORES ||--o{ ITEM_MODIFICADORES : selecciona
   ITEMS_ORDEN ||--o{ ITEM_MODIFICADORES : contiene
   ORDENES ||--o{ PAGOS : recibe
+  CAJA_TURNOS ||--o{ PAGOS : agrupa
+  USUARIOS ||--o{ AUDITORIA : realiza
+  ORDENES ||--o{ KITCHEN_PRINT_JOBS : imprime
   CORRELATIVOS_DIA ||--o{ ORDENES : numera
 
   CATEGORIAS {
@@ -77,8 +80,41 @@ erDiagram
     date fecha PK
     int ultimo_numero
   }
+  CAJA_TURNOS {
+    int id PK
+    timestamp abierto_at
+    timestamp cerrado_at
+    numeric fondo_inicial
+    numeric efectivo_esperado
+    numeric efectivo_contado
+    numeric tarjeta
+    numeric diferencia
+  }
+  AUDITORIA {
+    bigint id PK
+    int usuario_id FK
+    text usuario_nombre
+    text accion
+    text motivo
+    jsonb detalle
+  }
+  KITCHEN_PRINT_JOBS {
+    bigint id PK
+    int orden_id FK
+    bigint copia_de FK
+    jsonb ticket
+    varchar status
+    int attempts
+    timestamp next_attempt_at
+  }
 ```
 
 La combinación `(fecha_correlativo, correlativo)` es única. Además, un índice
 parcial impide que una mesa tenga más de una orden abierta simultáneamente.
+
+La migración 005 añade `anulado_at`, `anulacion_motivo` y `anulado_por` a
+líneas y pagos. Sus filas se conservan; los cálculos vigentes excluyen las
+anuladas. `ordenes.fusionada_en` conserva el destino de una unión de cuentas.
+Solo puede existir un turno de caja abierto. El cierre congela sus importes y
+bloquea la anulación posterior de los pagos de ese turno a través de la API.
 

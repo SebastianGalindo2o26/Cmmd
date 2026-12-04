@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireRoleIfEnabled } from '../auth.js';
-import { pool, withTransaction } from '../db/connection.js';
+import { pool } from '../db/connection.js';
+import { auditedTransaction } from '../services/operations.js';
 import { notFound, parseId, validate } from '../http.js';
 
 export const categoriasRouter = Router();
@@ -21,7 +22,7 @@ categoriasRouter.get('/', async (req, res) => {
 
 categoriasRouter.post('/', requireRoleIfEnabled('admin'), async (req, res) => {
   const data = validate(categoriaSchema, req.body);
-  const row = await withTransaction(async (client) => {
+  const row = await auditedTransaction(req, async (client) => {
     const result = await client.query(
       `INSERT INTO categorias (nombre, imagen_url, orden)
        VALUES ($1, $2, $3)
@@ -36,7 +37,7 @@ categoriasRouter.post('/', requireRoleIfEnabled('admin'), async (req, res) => {
 categoriasRouter.put('/:id', requireRoleIfEnabled('admin'), async (req, res) => {
   const id = parseId(req.params.id);
   const data = validate(categoriaSchema, req.body);
-  const row = await withTransaction(async (client) => {
+  const row = await auditedTransaction(req, async (client) => {
     const result = await client.query(
       `UPDATE categorias
        SET nombre = $1, imagen_url = $2, orden = $3
@@ -52,7 +53,7 @@ categoriasRouter.put('/:id', requireRoleIfEnabled('admin'), async (req, res) => 
 
 categoriasRouter.delete('/:id', requireRoleIfEnabled('admin'), async (req, res) => {
   const id = parseId(req.params.id);
-  await withTransaction(async (client) => {
+  await auditedTransaction(req, async (client) => {
     const result = await client.query('DELETE FROM categorias WHERE id = $1', [id]);
     if (result.rowCount === 0) throw notFound('Categoría');
   });

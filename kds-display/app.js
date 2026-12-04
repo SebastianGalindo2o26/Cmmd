@@ -39,6 +39,7 @@ Alpine.data('kds', () => ({
   now: Date.now(),
   socket: null,
   timer: null,
+  revision: 0,
 
   get clock() {
     return new Intl.DateTimeFormat('es-GT', {
@@ -83,29 +84,36 @@ Alpine.data('kds', () => ({
       }
     });
     this.socket.on('nueva_orden', (payload) => {
+      this.revision += 1;
       this.mergeRound(payload, true);
       this.showNotice(`Nueva orden · Mesa ${payload.mesa_numero}`, 'new');
     });
     this.socket.on('orden_actualizada', (payload) => {
+      this.revision += 1;
       this.mergeRound(payload, true);
       this.showNotice(`Nueva ronda · Mesa ${payload.mesa_numero}`, 'round');
     });
     this.socket.on('orden_cerrada', (payload) => {
+      this.revision += 1;
       this.orders = this.orders.filter((order) => order.id !== payload.id);
       this.showNotice(`Orden #${payload.correlativo} cerrada`, 'closed');
+    });
+    this.socket.on('operacion_actualizada', () => {
+      this.revision += 1;
+      this.loadOrders();
+      this.showNotice('Administración actualizó una cuenta. Revisa las comandas.', 'round');
     });
   },
 
   async loadOrders() {
     this.loading = true;
-    const startedAt = Date.now();
+    const revision = this.revision;
     try {
       const active = await api('/ordenes/cocina/activas');
-      for (const order of active) this.mergeRound(order);
-      const activeIds = new Set(active.map((order) => order.id));
-      this.orders = this.orders.filter((order) => (
-        activeIds.has(order.id) || (order._socketReceivedAt ?? 0) >= startedAt
-      ));
+      if (revision !== this.revision) {
+        return this.loadOrders();
+      }
+      this.orders = active;
     } catch (error) {
       if (error.status === 401) this.loginOpen = true;
       this.showNotice(error.message, 'error');
@@ -142,6 +150,7 @@ Alpine.data('kds', () => ({
         method: 'PATCH',
         body: JSON.stringify({ estado }),
       });
+      this.revision += 1;
       item.estado = result.nuevo_estado;
     } catch (error) {
       this.showNotice(error.message, 'error');

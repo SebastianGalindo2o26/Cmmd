@@ -7,7 +7,8 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import { requireRoleIfEnabled } from '../auth.js';
 import { config } from '../config.js';
-import { pool, withTransaction } from '../db/connection.js';
+import { pool } from '../db/connection.js';
+import { auditedTransaction } from '../services/operations.js';
 import { HttpError, notFound, parseId, validate } from '../http.js';
 
 export const productosRouter = Router();
@@ -81,7 +82,7 @@ productosRouter.get('/:id', async (req, res) => {
 
 productosRouter.post('/', requireRoleIfEnabled('admin'), async (req, res) => {
   const data = validate(productoSchema, req.body);
-  const row = await withTransaction(async (client) => {
+  const row = await auditedTransaction(req, async (client) => {
     const result = await client.query(
       `INSERT INTO productos
         (nombre, descripcion, precio, imagen_url, categoria_id, activo)
@@ -122,7 +123,7 @@ productosRouter.post('/:id/imagen', requireRoleIfEnabled('admin'), receiveImage,
     .toFile(absolutePath);
 
   try {
-    const row = await withTransaction(async (client) => {
+    const row = await auditedTransaction(req, async (client) => {
       const result = await client.query(
         `UPDATE productos SET imagen_url = $1
          WHERE id = $2
@@ -146,7 +147,7 @@ productosRouter.post('/:id/imagen', requireRoleIfEnabled('admin'), receiveImage,
 productosRouter.put('/:id', requireRoleIfEnabled('admin'), async (req, res) => {
   const id = parseId(req.params.id);
   const data = validate(productoSchema, req.body);
-  const row = await withTransaction(async (client) => {
+  const row = await auditedTransaction(req, async (client) => {
     const result = await client.query(
       `UPDATE productos
        SET nombre = $1, descripcion = $2, precio = $3, imagen_url = $4,
@@ -171,7 +172,7 @@ productosRouter.put('/:id', requireRoleIfEnabled('admin'), async (req, res) => {
 
 productosRouter.delete('/:id', requireRoleIfEnabled('admin'), async (req, res) => {
   const id = parseId(req.params.id);
-  const row = await withTransaction(async (client) => {
+  const row = await auditedTransaction(req, async (client) => {
     const result = await client.query(
       `UPDATE productos SET activo = false WHERE id = $1
        RETURNING id, nombre, descripcion, precio, imagen_url, categoria_id, activo`,

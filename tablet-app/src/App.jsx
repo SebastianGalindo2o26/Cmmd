@@ -52,6 +52,16 @@ function App() {
     getUser()?.id || localStorage.getItem('pos_usuario_id') || import.meta.env.VITE_USUARIO_ID || 1,
   ));
 
+  useEffect(() => {
+    if (!cart.length) return;
+    function warnBeforeLeaving(event) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+    window.addEventListener('beforeunload', warnBeforeLeaving);
+    return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
+  }, [cart.length]);
+
   async function loadTables() {
     setTables(await api('/mesas'));
   }
@@ -103,6 +113,21 @@ function App() {
   }, []);
 
   const connected = useSocket({
+    operacion_actualizada: async (payload) => {
+      try {
+        await loadTables();
+        if (order?.id && payload.orden_ids.includes(order.id)) {
+          const updated = await api(`/ordenes/${order.id}`);
+          setPaymentOpen(false);
+          if (updated.estado === 'abierta') setOrder(updated);
+          else {
+            // El carrito se conserva para reasignarlo explícitamente a una mesa.
+            setOrder(null);
+          }
+          showMessage('La cuenta fue corregida desde administración. Revisa la mesa y los productos antes de continuar.', 'info');
+        }
+      } catch (error) { handleError(error); }
+    },
     conexion_lista: () => {
       loadTables().catch(handleError);
       if (order?.id) loadOrder(order.id).catch(handleError);
@@ -153,7 +178,7 @@ function App() {
     [cart],
   );
 
-  const hasUnsentItems = order?.items?.some((item) => !item.enviado_cocina_at) ?? false;
+  const hasUnsentItems = order?.items?.some((item) => !item.anulado_at && !item.enviado_cocina_at) ?? false;
 
   async function flushOfflineQueue() {
     if (!navigator.onLine || syncing) return;
@@ -228,7 +253,19 @@ function App() {
     }
   }
 
+  function confirmDiscardCart() {
+    return !cart.length || window.confirm('Hay productos sin enviar a cocina. Si continúas se descartarán del carrito. ¿Deseas continuar?');
+  }
+
+  function changeTable() {
+    if (busy || !confirmDiscardCart()) return;
+    setOrder(null);
+    setCart([]);
+    setPaymentOpen(false);
+  }
+
   function logout() {
+    if (busy || !confirmDiscardCart()) return;
     clearSession();
     setSession(null);
     setSessionToken(null);
@@ -247,7 +284,8 @@ function App() {
   }
 
   async function selectTable(table) {
-    if (busy) return;
+    if (busy || order?.mesa_id === table.id) return;
+    if (!confirmDiscardCart()) return;
     if (!Number.isInteger(userId) || userId <= 0) {
       showMessage('Ingresa un ID de usuario válido.', 'error');
       return;
@@ -472,7 +510,8 @@ function App() {
           {order && (
               <button
                 className="secondary"
-                onClick={() => { setOrder(null); setCart([]); setPaymentOpen(false); }}
+                onClick={changeTable}
+                disabled={busy}
               >
                 Cambiar mesa
               </button>
@@ -533,9 +572,6 @@ function App() {
           <div className="product-grid">
             {visibleProducts.map((product) => (
               <button key={product.id} className="product-card" onClick={() => openProduct(product)} aria-label={`Agregar ${product.nombre}`}>
-                {product.imagen_url
-                  ? <img src={product.imagen_url} alt="" loading="lazy" />
-                  : <span className="product-placeholder">{product.nombre.slice(0, 1)}</span>}
                 <strong>{product.nombre}</strong>
                 {product.descripcion && <small>{product.descripcion}</small>}
                 <span>{money(product.precio)}</span>
@@ -555,7 +591,7 @@ function App() {
           </div>
 
           <div className="order-items">
-            {order?.items.map((item) => (
+            {order?.items.filter((item) => !item.anulado_at).map((item) => (
               <article className="saved-item" key={item.id}>
                 <div>
                   <strong>{item.cantidad} × {item.producto_nombre}</strong>

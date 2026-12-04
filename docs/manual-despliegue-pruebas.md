@@ -326,6 +326,27 @@ estados de la comanda; y a administración en login, usuarios, reportes,
 reinicio y comprobación de backups. Registra fecha, responsables y resultado
 de cada prueba en el acta operativa del restaurante.
 
+## Comprobar correcciones y operación diaria
+
+Al reconstruir el backend se ejecuta `005_operacion.sql`. Inicia sesión como
+administrador y entra a **Operación diaria**:
+
+1. Abre una mesa sin productos y cancélala con motivo; debe quedar libre.
+2. Envía dos productos, anula una línea y verifica el total y el aviso de cocina.
+3. Registra un pago parcial y corrígelo desde el panel. Confirma que se conserva
+   marcado como anulado y que aumenta el saldo.
+4. Cobra una cuenta completa, corrige su pago mientras la mesa esté libre y
+   confirma que reabre. Si otra cuenta ocupa la mesa, debe rechazar la corrección.
+5. Mueve una cuenta a mesa libre; después une dos cuentas sin historial de pagos.
+6. Revisa **Tickets de cocina**. Si la impresora falla, el trabajo queda pendiente.
+   Una reimpresión debe identificarse como copia. Comprueba el papel físicamente.
+7. Abre caja con un fondo inicial, registra pagos y ciérrala con el efectivo
+   contado. Revisa la diferencia y confirma que sus pagos ya no se pueden anular.
+8. Comprueba quién realizó cada acción en **Historial de acciones**.
+
+Estas pruebas deben hacerse con datos de prueba. Una anulación de pago corrige
+el registro: cualquier devolución real de dinero/tarjeta se gestiona aparte.
+
 ## 11. Problemas frecuentes
 
 **El backend no aparece como `healthy`**

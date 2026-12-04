@@ -134,8 +134,8 @@ La tablet ahora usa una interfaz tipo kiosco optimizada para operación táctil:
 
 - Selector de mesa destacado antes de comenzar una orden y encabezado compacto
   con estado de conexión; las acciones de cocina y cobro están al pie de la orden.
-- Grid de productos con imágenes WebP, descripción, precio y objetivos táctiles
-  grandes; la imagen se carga de forma diferida.
+- Grid de productos con nombre, descripción, precio y objetivos táctiles grandes,
+  sin fotos en la interfaz operativa.
 - Búsqueda rápida dentro de la categoría activa para localizar productos sin
   navegar entre pantallas.
 - Carrito lateral siempre visible con líneas separadas, cantidades, notas y
@@ -151,6 +151,14 @@ Los modificadores se administran por producto, pueden tener precio cero o
 precio extra y se guardan como parte histórica de cada ítem enviado. La
 interfaz móvil apila sus paneles, permite desplazamiento vertical y mantiene
 los diálogos dentro del alto visible del teléfono.
+
+El panel de administración tiene la sección **Extras por plato**: se selecciona
+un producto, se agregan solo sus opciones (incluidas las de Q0), y se pueden
+editar, desactivar o reactivar. Al crear un producto nuevo, el panel abre esa
+sección para configurarlo. Los productos sin extras no muestran opciones en la
+tablet. Las fotos se retiraron de las interfaces de tablet y administración;
+los archivos y referencias anteriores se conservan en el backend para no borrar
+datos existentes.
 
 ### Fase 6 - avance local de resiliencia
 
@@ -193,6 +201,84 @@ Ya quedó preparada la parte que puede versionarse antes de tener la mini PC:
 La fase 7 todavía requiere ejecutarse en la mini PC real: instalar Docker,
 configurar BIOS/UEFI y UPS, autorizar Tailscale, conectar los dispositivos,
 probar un servicio completo y comprobar una restauración.
+
+## Operación diaria y correcciones
+
+El panel `/admin/` incluye **Operación diaria** con estas herramientas:
+
+- **Cuentas y correcciones:** selecciona una cuenta abierta o reciente, revisa
+  sus líneas y pagos y confirma la acción con un motivo. Un administrador puede
+  anular una línea completa, cancelar una cuenta sin pagos vigentes o corregir
+  un pago. Las líneas y pagos anulados siguen visibles en el detalle y no suman
+  al total vigente. Si hay pagos, no se permite anular una línea si dejaría saldo
+  cero o negativo: primero deben corregirse esos pagos.
+- **Mover mesa / unir cuentas:** cajero o administrador pueden mover una cuenta
+  abierta a una mesa libre o unir dos cuentas abiertas sin historial de pagos.
+  La unión mueve las líneas al destino y conserva una referencia desde la cuenta
+  original, que queda cerrada y libera su mesa. No une mesas físicamente.
+- **Tickets de cocina:** muestra los últimos 100 trabajos, intentos y errores.
+  Permite solicitar un reintento o una copia identificada como **COPIA**. Con
+  impresora configurada, anulaciones, cancelaciones, movimientos y uniones crean
+  avisos para cocina. “Enviado” confirma envío de bytes, no salida física de papel.
+- **Caja por turno:** abre una caja general con fondo inicial, asigna los pagos
+  nuevos al turno abierto y permite cerrarla indicando el efectivo contado. El
+  cierre guarda efectivo esperado, tarjeta y diferencia. Los pagos realizados
+  sin turno no se incorporan retroactivamente. La caja es general, no una caja
+  independiente por cada cajero.
+- **Historial de acciones:** exclusivo de administrador; conserva actor, fecha,
+  motivo y detalle de correcciones, movimientos, impresiones y caja. También
+  registra cambios administrativos de categorías, productos, extras y usuarios,
+  sin guardar contraseñas ni tokens. En desarrollo sin autenticación el actor se
+  identifica explícitamente como tal.
+
+Corregir un pago completo reabre la cuenta solo si su mesa está libre. Si otra
+cuenta ocupa la mesa se rechaza la corrección. No se pueden anular pagos de un
+turno ya cerrado. La corrección conserva el correlativo y los registros previos;
+no ejecuta devoluciones bancarias ni borra ventas. Si hay una devolución real,
+debe resolverse también el dinero o datáfono y registrar el motivo correspondiente.
+Al volver a cobrar una cuenta reabierta, conserva su fecha y correlativo original.
+
+La migración `005_operacion.sql` añade anulaciones, turnos, auditoría y relación
+entre copias de tickets. Los cambios de cuenta notifican a tablet y KDS para
+recargar datos. La tablet conserva el carrito local ante una corrección remota
+para que el usuario revise sus productos antes de continuar.
+
+Contrato y permisos: [operacion-api.md](operacion-api.md).
+Solicitudes reutilizables: `postman/collections/operacion/`.
+
+Para repetir las pruebas integra el backend con una base **exclusiva** llamada
+`pos_operations_test`, aplica migraciones y ejecuta desde la raíz:
+
+```powershell
+$env:DATABASE_URL='postgres://pos_test:local-test-only@127.0.0.1:55439/pos_operations_test'
+npm run migrate
+$env:ALLOW_INTEGRATION_DATA='true'
+node backend/integration/operations-flow.js
+```
+
+El escenario crea sus datos en esa base de prueba y levanta API, sockets e
+impresora TCP simulada en puertos locales libres; no lo uses con datos operativos.
+Con Postman CLI disponible, `RUN_POSTMAN_CHECKS=true` agrega 13 solicitudes y 26
+aserciones de lectura/validación contra esa misma API real. La prueba de negocio
+cubre roles, anulaciones, reapertura, caja, mesas, sockets, copias y recuperación
+de la conexión de impresión. Las pruebas físicas de papel, red y móviles siguen
+pendientes. Los recursos Postman están guardados localmente, sin workspace remoto
+ni búsqueda de consumidores fuera del repositorio porque el CLI no tiene sesión.
+
+Verificación del 4 de diciembre de 2026: las cinco migraciones se aplicaron en
+PostgreSQL 16 aislado; pasaron 77 comprobaciones HTTP del escenario operativo,
+26 aserciones de Postman y ocho pruebas unitarias. Los tres frontends compilaron.
+Chrome verificó las vistas de operación, el motivo obligatorio, usuarios, extras
+y la revisión del cobro a un ancho de 390 px, sin excepciones JavaScript ni
+desbordamiento horizontal en las vistas comprobadas. Se recibieron tickets TCP
+de anulación, cambio de mesa y copia, y se probó desconexión/reintento.
+
+Para añadir la comprobación de navegador, compila antes con
+`npm run build:frontends` y define `RUN_BROWSER_CHECKS=true`. Usa Chrome instalado
+en Windows o configura `CHROME_PATH` con su ejecutable. `npm run test:operations`
+es equivalente al comando Node anterior. El navegador usa un perfil temporal
+propio. La impresión en papel y el comportamiento de equipos móviles reales
+siguen pendientes de validación física.
 
 ## Arquitectura actual
 
@@ -737,6 +823,21 @@ son atómicos. Dos pagos concurrentes bloquean la misma orden; dos cierres de
 
 ### Pantalla de cobro de la tablet
 
+Cada pago pasa por **Revisar pago** antes de enviarse al servidor. La pantalla
+de confirmación muestra mesa, orden, método e importe; si completa el saldo,
+avisa que se cerrará la cuenta y se liberará la mesa. **Volver y revisar** permite
+corregir los datos sin registrar el pago. Las correcciones posteriores se hacen
+con rol administrador desde **Operación diaria**. Si cambia el saldo mientras se revisa, se solicita revisar de
+nuevo. La tablet pide confirmación al cambiar de mesa o cerrar sesión cuando
+hay productos locales sin enviar y solicita al navegador advertir al recargar
+o salir; en móviles esa advertencia depende del navegador y no reemplaza guardar
+la ronda.
+
+En **Administración → Usuarios** se pueden crear usuarios y asignar los roles
+mesero, cocina, cajero o administrador. La contraseña inicial se ingresa en el
+formulario (mínimo ocho caracteres); al editar, una contraseña vacía conserva
+la actual. Con `AUTH_REQUIRED=true` estas operaciones requieren rol `admin`.
+
 **Enviar a cocina** y **Cobrar** están juntos al pie de la orden. **Cobrar** se
 habilita cuando la orden tiene saldo y no quedan productos por enviar. El
 diálogo toma el saldo desde la orden guardada, no desde el carrito
@@ -1030,8 +1131,8 @@ moviles sigue pendiente.
   desde `/uploads/`.
 - Orden de prueba cobrada por Q38.00: historial diario, correlativo 1, resumen
   de ventas, método efectivo y producto top comprobados en los reportes.
-- Validación de fase 5: build de tablet con la búsqueda, selector de mesa,
-  imágenes diferidas y opciones por producto incluidas en el bundle servido
+- Validación histórica de fase 5: build de tablet con la búsqueda, selector de mesa,
+  imágenes diferidas (retiradas después) y opciones por producto incluidas en el bundle servido
   por Nginx; los tres frontends recompilaron correctamente con Compose.
 
 La revisión visual detectó inicialmente que Nginx entregaba `.js` y `.css` como
@@ -1111,8 +1212,9 @@ raíz del repositorio.
    el resto con el otro. Deben mostrarse el historial, saldo cero, correlativo y
    mesa liberada.
 
-   En administracion, comprobar el catalogo, crear o editar un producto,
-   cargar una imagen, revisar **Ordenes** y consultar **Reportes** y **Usuarios**.
+   En administración, comprobar el catálogo, crear o editar un producto,
+   asignarle opciones desde **Extras por plato**, revisar **Órdenes** y consultar
+   **Reportes** y **Usuarios**.
 
 5. Ejecutar la validación automatizada completa por Nginx:
 

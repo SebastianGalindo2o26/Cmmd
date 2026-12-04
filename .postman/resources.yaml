@@ -1,0 +1,6 @@
+localResources:
+  collections:
+    - ../docs/postman/POS-Restaurante.postman_collection.json
+    - ../postman/collections/operacion
+workspace:
+  id: ''

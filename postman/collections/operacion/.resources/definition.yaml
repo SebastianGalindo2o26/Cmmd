@@ -1,0 +1,10 @@
+$kind: collection
+name: Operacion diaria
+description: Checks de lectura y validacion contra API real. Las pruebas de negocio estan en backend/integration/operations-flow.js.
+variables:
+  base_url: 'http://127.0.0.1:3000/api'
+  token: ''
+auth:
+  type: bearer
+  credentials:
+    token: '{{token}}'

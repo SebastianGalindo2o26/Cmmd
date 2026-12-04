@@ -10,3 +10,5 @@ backend/uploads/*
 !backend/uploads/.gitkeep
 infra/backup/archives/*
 !infra/backup/archives/.gitkeep
+postman/skills/
+.postman/skills.json

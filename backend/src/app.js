@@ -13,6 +13,7 @@ import { reportesRouter } from './routes/reportes.js';
 import { usuariosRouter } from './routes/usuarios.js';
 import { authRouter } from './routes/auth.js';
 import { modificadoresRouter } from './routes/modificadores.js';
+import { operacionRouter } from './routes/operacion.js';
 
 export const app = express();
 
@@ -28,6 +29,7 @@ app.get('/api/health', async (req, res) => {
 });
 
 app.use('/api/auth', authRouter);
+app.use('/api/operacion', requireAuthIfEnabled, operacionRouter);
 app.use('/api/categorias', requireAuthIfEnabled, requireRoleIfEnabled('mesero', 'cajero', 'admin'), categoriasRouter);
 app.use('/api/productos', requireAuthIfEnabled, requireRoleIfEnabled('mesero', 'cajero', 'admin'), productosRouter);
 app.use('/api/modificadores', requireAuthIfEnabled, requireRoleIfEnabled('mesero', 'cajero', 'admin'), modificadoresRouter);

@@ -6,6 +6,7 @@ import { pool, withTransaction } from '../db/connection.js';
 import { findIdempotentResponse, readIdempotencyKey, saveIdempotentResponse } from '../idempotency.js';
 import { HttpError, notFound, parseId, validate } from '../http.js';
 import { createOrder, fetchOrder } from '../services/orders.js';
+import { audit, lockOperations } from '../services/operations.js';
 
 export const ordenesRouter = Router();
 
@@ -89,7 +90,7 @@ ordenesRouter.get('/cocina/activas', requireRoleIfEnabled('cocina', 'admin'), as
             ) ORDER BY im.id) FROM item_modificadores im WHERE im.item_id = i.id), '[]'::jsonb) AS modificadores
      FROM ordenes o
      JOIN mesas m ON m.id = o.mesa_id
-     JOIN items_orden i ON i.orden_id = o.id AND i.enviado_cocina_at IS NOT NULL
+     JOIN items_orden i ON i.orden_id = o.id AND i.enviado_cocina_at IS NOT NULL AND i.anulado_at IS NULL
      JOIN productos p ON p.id = i.producto_id
      WHERE o.estado = 'abierta'
      ORDER BY o.fecha_apertura, i.id`,
@@ -131,11 +132,11 @@ ordenesRouter.get('/dia/:fecha', requireRoleIfEnabled('cajero', 'admin'), async 
             o.mesa_id, m.numero AS mesa_numero,
             o.usuario_id, u.nombre AS usuario_nombre,
             COUNT(DISTINCT i.id)::integer AS cantidad_items,
-            COALESCE((SELECT SUM(p.monto) FROM pagos p WHERE p.orden_id = o.id), 0) AS total_pagado
+            COALESCE((SELECT SUM(p.monto) FROM pagos p WHERE p.orden_id = o.id AND p.anulado_at IS NULL), 0) AS total_pagado
      FROM ordenes o
      JOIN mesas m ON m.id = o.mesa_id
      JOIN usuarios u ON u.id = o.usuario_id
-     LEFT JOIN items_orden i ON i.orden_id = o.id
+     LEFT JOIN items_orden i ON i.orden_id = o.id AND i.anulado_at IS NULL
      WHERE o.fecha_correlativo = $1
      GROUP BY o.id, m.numero, u.nombre
      ORDER BY o.correlativo`,
@@ -240,7 +241,7 @@ ordenesRouter.post('/:id/items', requireRoleIfEnabled('mesero', 'cajero', 'admin
        SET total = (
          SELECT COALESCE(SUM(cantidad * precio_unitario), 0)
          FROM items_orden
-         WHERE orden_id = $1
+         WHERE orden_id = $1 AND anulado_at IS NULL
        )
        WHERE id = $1
        RETURNING total`,
@@ -288,7 +289,7 @@ ordenesRouter.post('/:id/enviar-cocina', requireRoleIfEnabled('mesero', 'cajero'
     const updatedResult = await client.query(
       `UPDATE items_orden
        SET enviado_cocina_at = now()
-       WHERE orden_id = $1 AND enviado_cocina_at IS NULL
+       WHERE orden_id = $1 AND enviado_cocina_at IS NULL AND anulado_at IS NULL
        RETURNING id`,
       [orderId],
     );
@@ -338,9 +339,9 @@ ordenesRouter.post('/:id/enviar-cocina', requireRoleIfEnabled('mesero', 'cajero'
   if (round.replayed) return res.json(round.body);
 
   const io = req.app.get('io');
-  emitTo(io, 'kds', round.event, round.payload);
-  if (round.event === 'orden_actualizada') {
-    emitTo(io, 'tablet', round.event, round.payload);
+  emitTo(io, 'kds', round.body.event, round.body.payload);
+  if (round.body.event === 'orden_actualizada') {
+    emitTo(io, 'tablet', round.body.event, round.body.payload);
   }
   res.json(round.responseBody);
 });
@@ -361,7 +362,7 @@ ordenesRouter.patch('/:id/items/:itemId/estado', requireRoleIfEnabled('cocina', 
     const result = await client.query(
       `SELECT i.id, i.orden_id, i.estado, i.enviado_cocina_at
        FROM items_orden i
-       WHERE i.id = $1 AND i.orden_id = $2
+       WHERE i.id = $1 AND i.orden_id = $2 AND i.anulado_at IS NULL
        FOR UPDATE`,
       [itemId, orderId],
     );
@@ -407,8 +408,9 @@ ordenesRouter.post('/:id/pagos', requireRoleIfEnabled('cajero', 'admin', 'mesero
   const data = validate(paymentSchema, req.body);
 
   const result = await withTransaction(async (client) => {
+    await lockOperations(client);
     const orderResult = await client.query(
-      `SELECT id, mesa_id, estado, total
+      `SELECT id, mesa_id, estado, total, correlativo, fecha_correlativo
        FROM ordenes
        WHERE id = $1
        FOR UPDATE`,
@@ -420,9 +422,13 @@ ordenesRouter.post('/:id/pagos', requireRoleIfEnabled('cajero', 'admin', 'mesero
     if (order.total === '0.00') {
       throw new HttpError(409, 'No se puede pagar una orden sin productos');
     }
+    const unsent = await client.query(
+      'SELECT 1 FROM items_orden WHERE orden_id=$1 AND anulado_at IS NULL AND enviado_cocina_at IS NULL LIMIT 1', [orderId],
+    );
+    if (unsent.rowCount) throw new HttpError(409, 'Envia a cocina los productos antes de cobrar');
 
     const paidResult = await client.query(
-      'SELECT COALESCE(SUM(monto), 0) AS total_pagado FROM pagos WHERE orden_id = $1',
+      'SELECT COALESCE(SUM(monto), 0) AS total_pagado FROM pagos WHERE orden_id = $1 AND anulado_at IS NULL',
       [orderId],
     );
     const comparisonResult = await client.query(
@@ -437,11 +443,12 @@ ordenesRouter.post('/:id/pagos', requireRoleIfEnabled('cajero', 'admin', 'mesero
       throw new HttpError(409, 'El pago excede el saldo pendiente');
     }
 
+    const activeShift = await client.query('SELECT id FROM caja_turnos WHERE cerrado_at IS NULL FOR SHARE');
     const paymentResult = await client.query(
-      `INSERT INTO pagos (orden_id, metodo, monto)
-       VALUES ($1, $2, $3)
+      `INSERT INTO pagos (orden_id, metodo, monto, turno_id)
+       VALUES ($1, $2, $3, $4)
        RETURNING id, orden_id, metodo, monto, creado_at`,
-      [orderId, data.metodo, data.monto],
+      [orderId, data.metodo, data.monto, activeShift.rows[0]?.id ?? null],
     );
 
     let closure = null;
@@ -450,7 +457,7 @@ ordenesRouter.post('/:id/pagos', requireRoleIfEnabled('cajero', 'admin', 'mesero
         'SELECT (CURRENT_TIMESTAMP AT TIME ZONE $1)::date AS fecha',
         [config.restaurantTimezone],
       );
-      const fecha = dateResult.rows[0].fecha;
+      const fecha = order.fecha_correlativo ?? dateResult.rows[0].fecha;
 
       await client.query(
         `INSERT INTO correlativos_dia (fecha, ultimo_numero)
@@ -462,14 +469,14 @@ ordenesRouter.post('/:id/pagos', requireRoleIfEnabled('cajero', 'admin', 'mesero
         'SELECT ultimo_numero FROM correlativos_dia WHERE fecha = $1 FOR UPDATE',
         [fecha],
       );
-      const sequenceResult = await client.query(
+      const sequenceResult = order.correlativo ? null : await client.query(
         `UPDATE correlativos_dia
          SET ultimo_numero = ultimo_numero + 1
          WHERE fecha = $1
          RETURNING ultimo_numero`,
         [fecha],
       );
-      const correlativo = sequenceResult.rows[0].ultimo_numero;
+      const correlativo = order.correlativo ?? sequenceResult.rows[0].ultimo_numero;
 
       const closeResult = await client.query(
         `UPDATE ordenes
@@ -487,6 +494,7 @@ ordenesRouter.post('/:id/pagos', requireRoleIfEnabled('cajero', 'admin', 'mesero
       closure = closeResult.rows[0];
     }
 
+    await audit(client, req, 'registrar_pago', 'orden', orderId, 'Pago confirmado', { pago_id: paymentResult.rows[0].id, metodo: data.metodo, monto: data.monto });
     return {
       pago: paymentResult.rows[0],
       total: order.total,

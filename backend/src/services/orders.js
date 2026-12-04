@@ -1,8 +1,10 @@
 import { withTransaction } from '../db/connection.js';
 import { HttpError, notFound } from '../http.js';
+import { lockOperations } from './operations.js';
 
 export async function createOrder({ mesaId, usuarioId }) {
   return withTransaction(async (client) => {
+    await lockOperations(client);
     const mesaResult = await client.query(
       'SELECT id, numero, estado FROM mesas WHERE id = $1 FOR UPDATE',
       [mesaId],
@@ -56,8 +58,9 @@ export async function fetchOrder(db, orderId) {
             o.usuario_id, u.nombre AS usuario_nombre,
             o.correlativo, o.fecha_correlativo, o.estado,
             o.fecha_apertura, o.fecha_cierre, o.total,
-            COALESCE((SELECT SUM(p.monto) FROM pagos p WHERE p.orden_id = o.id), 0) AS total_pagado,
-            o.total - COALESCE((SELECT SUM(p.monto) FROM pagos p WHERE p.orden_id = o.id), 0) AS saldo
+            o.fusionada_en,
+            COALESCE((SELECT SUM(p.monto) FROM pagos p WHERE p.orden_id = o.id AND p.anulado_at IS NULL), 0) AS total_pagado,
+            o.total - COALESCE((SELECT SUM(p.monto) FROM pagos p WHERE p.orden_id = o.id AND p.anulado_at IS NULL), 0) AS saldo
      FROM ordenes o
      JOIN mesas m ON m.id = o.mesa_id
      JOIN usuarios u ON u.id = o.usuario_id
@@ -70,7 +73,7 @@ export async function fetchOrder(db, orderId) {
     `SELECT i.id, i.producto_id, p.nombre AS producto_nombre,
             i.cantidad, i.notas, i.precio_unitario,
             (i.cantidad * i.precio_unitario)::numeric(10,2) AS subtotal,
-            i.estado, i.enviado_cocina_at,
+            i.estado, i.enviado_cocina_at, i.anulado_at, i.anulacion_motivo,
             COALESCE((SELECT jsonb_agg(jsonb_build_object(
               'id', im.modificador_id, 'nombre', im.nombre,
               'precio_extra', im.precio_extra
@@ -82,7 +85,7 @@ export async function fetchOrder(db, orderId) {
     [orderId],
   );
   const paymentsResult = await db.query(
-    `SELECT id, metodo, monto, creado_at
+    `SELECT id, metodo, monto, creado_at, anulado_at, anulacion_motivo, turno_id
      FROM pagos
      WHERE orden_id = $1
      ORDER BY id`,

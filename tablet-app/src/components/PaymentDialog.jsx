@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   normalizePaymentAmount,
+  paymentAmountToCents,
   paymentMethodLabel,
   validatePaymentAmount,
 } from '../payment.js';
@@ -15,6 +16,8 @@ function paymentTime(value) {
 export function PaymentDialog({ order, busy, money, onClose, onPay }) {
   const [method, setMethod] = useState('efectivo');
   const [amount, setAmount] = useState(order.saldo);
+  const [confirmation, setConfirmation] = useState(null);
+  const submitting = useRef(false);
   const error = useMemo(
     () => validatePaymentAmount(amount, order.saldo),
     [amount, order.saldo],
@@ -22,20 +25,39 @@ export function PaymentDialog({ order, busy, money, onClose, onPay }) {
 
   useEffect(() => {
     setAmount(order.saldo);
-  }, [order.saldo]);
+    setConfirmation(null);
+  }, [order.id, order.saldo, order.total_pagado]);
 
   useEffect(() => {
     function closeWithEscape(event) {
-      if (event.key === 'Escape' && !busy) onClose();
+      if (event.key === 'Escape' && !busy) {
+        if (confirmation) setConfirmation(null);
+        else onClose();
+      }
     }
     window.addEventListener('keydown', closeWithEscape);
     return () => window.removeEventListener('keydown', closeWithEscape);
-  }, [busy, onClose]);
+  }, [busy, onClose, confirmation]);
 
   function submit(event) {
     event.preventDefault();
     if (error || busy) return;
-    onPay({ metodo: method, monto: normalizePaymentAmount(amount) });
+    setConfirmation({ metodo: method, monto: normalizePaymentAmount(amount), saldo: order.saldo });
+  }
+
+  async function confirmPayment() {
+    if (!confirmation || busy || submitting.current) return;
+    if (confirmation.saldo !== order.saldo) {
+      setConfirmation(null);
+      return;
+    }
+    submitting.current = true;
+    try {
+      await onPay({ metodo: confirmation.metodo, monto: confirmation.monto });
+      setConfirmation(null);
+    } finally {
+      submitting.current = false;
+    }
   }
 
   return (
@@ -53,7 +75,7 @@ export function PaymentDialog({ order, busy, money, onClose, onPay }) {
           <section className="bill-summary">
             <h3>Resumen de consumo</h3>
             <div className="bill-items">
-              {order.items.map((item) => (
+              {order.items.filter((item) => !item.anulado_at).map((item) => (
                 <div className="bill-item" key={item.id}>
                   <span>{item.cantidad} × {item.producto_nombre}</span>
                   <strong>{money(item.subtotal)}</strong>
@@ -69,7 +91,7 @@ export function PaymentDialog({ order, busy, money, onClose, onPay }) {
             {order.pagos.length > 0 && (
               <div className="payment-history">
                 <h3>Pagos registrados</h3>
-                {order.pagos.map((payment) => (
+                {order.pagos.filter((payment) => !payment.anulado_at).map((payment) => (
                   <div key={payment.id}>
                     <span>{paymentMethodLabel(payment.metodo)} · {paymentTime(payment.creado_at)}</span>
                     <strong>{money(payment.monto)}</strong>
@@ -79,7 +101,24 @@ export function PaymentDialog({ order, busy, money, onClose, onPay }) {
             )}
           </section>
 
-          <form className="payment-form" onSubmit={submit}>
+          {confirmation ? (
+            <section className="payment-form payment-confirmation" aria-labelledby="confirm-payment-title" aria-live="polite">
+              <h3 id="confirm-payment-title">Confirmar pago</h3>
+              <dl className="balance-summary">
+                <div><dt>Mesa</dt><dd>{order.mesa_numero}</dd></div>
+                <div><dt>Orden</dt><dd>#{order.id}</dd></div>
+                <div><dt>Método</dt><dd>{paymentMethodLabel(confirmation.metodo)}</dd></div>
+                <div><dt>Monto</dt><dd>{money(confirmation.monto)}</dd></div>
+              </dl>
+              <p>{paymentAmountToCents(confirmation.monto) === paymentAmountToCents(order.saldo)
+                ? 'Este pago cerrará la cuenta y liberará la mesa. Confirma que recibiste el dinero o que el datáfono aprobó el pago. Solo administración puede corregirlo después.'
+                : 'Este pago se guardará en la cuenta y la mesa seguirá abierta. Confirma que recibiste el dinero o que el datáfono aprobó el pago.'}</p>
+              <div className="dialog-actions">
+                <button type="button" className="secondary" autoFocus disabled={busy} onClick={() => setConfirmation(null)}>Volver y revisar</button>
+                <button type="button" className="primary" disabled={busy} onClick={confirmPayment}>{busy ? 'Registrando…' : 'Confirmar pago'}</button>
+              </div>
+            </section>
+          ) : <form className="payment-form" onSubmit={submit}>
             <fieldset disabled={busy}>
               <legend>Método de pago</legend>
               <div className="method-options">
@@ -137,10 +176,10 @@ export function PaymentDialog({ order, busy, money, onClose, onPay }) {
             <div className="dialog-actions">
               <button type="button" className="secondary" onClick={onClose} disabled={busy}>Cancelar</button>
               <button type="submit" className="primary" disabled={Boolean(error) || busy}>
-                {busy ? 'Registrando…' : `Registrar ${paymentMethodLabel(method).toLowerCase()}`}
+                {busy ? 'Registrando…' : 'Revisar pago'}
               </button>
             </div>
-          </form>
+          </form>}
         </div>
       </section>
     </div>

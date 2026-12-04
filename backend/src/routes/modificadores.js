@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireRoleIfEnabled } from '../auth.js';
-import { pool, withTransaction } from '../db/connection.js';
+import { pool } from '../db/connection.js';
+import { auditedTransaction } from '../services/operations.js';
 import { HttpError, notFound, parseId, validate } from '../http.js';
 
 export const modificadoresRouter = Router();
@@ -58,7 +59,7 @@ async function ensureProduct(client, productId) {
 
 modificadoresRouter.post('/', requireRoleIfEnabled('admin'), async (req, res) => {
   const data = validate(modifierSchema, req.body);
-  const row = await withTransaction(async (client) => {
+  const row = await auditedTransaction(req, async (client) => {
     await ensureProduct(client, data.producto_id);
     const result = await client.query(
       `INSERT INTO modificadores (producto_id, nombre, precio_extra, activo)
@@ -74,7 +75,7 @@ modificadoresRouter.post('/', requireRoleIfEnabled('admin'), async (req, res) =>
 modificadoresRouter.put('/:id', requireRoleIfEnabled('admin'), async (req, res) => {
   const id = parseId(req.params.id, 'modificador_id');
   const data = validate(modifierSchema, req.body);
-  const row = await withTransaction(async (client) => {
+  const row = await auditedTransaction(req, async (client) => {
     await ensureProduct(client, data.producto_id);
     const result = await client.query(
       `UPDATE modificadores
@@ -91,7 +92,7 @@ modificadoresRouter.put('/:id', requireRoleIfEnabled('admin'), async (req, res) 
 
 modificadoresRouter.delete('/:id', requireRoleIfEnabled('admin'), async (req, res) => {
   const id = parseId(req.params.id, 'modificador_id');
-  const row = await withTransaction(async (client) => {
+  const row = await auditedTransaction(req, async (client) => {
     const result = await client.query(
       `UPDATE modificadores SET activo = false
        WHERE id = $1

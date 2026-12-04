@@ -11,10 +11,12 @@ export function formatKitchenTicket(ticket) {
   const lines = [
     '*** COCINA ***',
     `Mesa ${printable(ticket.mesa_numero)}  Orden #${printable(ticket.orden_id)}`,
-    ticket.nueva_ronda ? 'NUEVA RONDA' : 'PRIMER ENVIO',
+    ticket.copia ? `*** COPIA del ticket ${printable(ticket.original_id)} ***` : '',
+    ticket.titulo ? printable(ticket.titulo) : (ticket.nueva_ronda ? 'NUEVA RONDA' : 'PRIMER ENVIO'),
     printable(new Date(ticket.enviado_at).toLocaleString('es-GT', { timeZone: config.restaurantTimezone })),
     '--------------------------------',
   ];
+  if (ticket.motivo) lines.push(`Motivo: ${printable(ticket.motivo)}`);
   for (const item of ticket.items) {
     lines.push(`${item.cantidad} x ${printable(item.producto_nombre)}`);
     for (const modifier of item.modificadores ?? []) lines.push(`  + ${printable(modifier.nombre)}`);
@@ -50,7 +52,7 @@ export async function processKitchenPrintJobs() {
   await withTransaction(async (client) => {
     const { rows } = await client.query(
       `SELECT id, ticket FROM kitchen_print_jobs
-       WHERE status = 'pending' AND (attempts = 0 OR created_at + attempts * interval '10 seconds' <= now())
+       WHERE status = 'pending' AND next_attempt_at <= now()
        ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED`,
     );
     const job = rows[0];
@@ -63,7 +65,8 @@ export async function processKitchenPrintJobs() {
       );
     } catch (error) {
       await client.query(
-        `UPDATE kitchen_print_jobs SET attempts = attempts + 1, last_error = $2 WHERE id = $1`,
+        `UPDATE kitchen_print_jobs SET attempts = attempts + 1, last_error = $2,
+         next_attempt_at=now()+interval '30 seconds' WHERE id = $1`,
         [job.id, String(error.message).slice(0, 500)],
       );
       console.error(`Impresion de cocina pendiente (ticket ${job.id}):`, error.message);

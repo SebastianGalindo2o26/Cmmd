@@ -32,7 +32,7 @@ async function fetchTopProducts(fecha, limite) {
      JOIN ordenes o ON o.id = i.orden_id
      JOIN productos p ON p.id = i.producto_id
      LEFT JOIN categorias c ON c.id = p.categoria_id
-     WHERE o.estado = 'pagada' AND o.fecha_correlativo = $1
+     WHERE o.estado = 'pagada' AND o.fecha_correlativo = $1 AND i.anulado_at IS NULL
      GROUP BY p.id, p.nombre, c.nombre
      ORDER BY cantidad DESC, total DESC, p.nombre
      LIMIT $2`,
@@ -52,7 +52,7 @@ reportesRouter.get('/ventas-dia', async (req, res) => {
               COALESCE(SUM(total_pagado), 0)::numeric(10,2) AS cobrado
        FROM (
          SELECT o.id, o.total,
-                COALESCE((SELECT SUM(p.monto) FROM pagos p WHERE p.orden_id = o.id), 0) AS total_pagado
+                COALESCE((SELECT SUM(p.monto) FROM pagos p WHERE p.orden_id = o.id AND p.anulado_at IS NULL), 0) AS total_pagado
          FROM ordenes o
          WHERE o.estado = 'pagada' AND o.fecha_correlativo = $1
        ) AS cerradas`,
@@ -63,7 +63,7 @@ reportesRouter.get('/ventas-dia', async (req, res) => {
               SUM(p.monto)::numeric(10,2) AS total
        FROM pagos p
        JOIN ordenes o ON o.id = p.orden_id
-       WHERE o.estado = 'pagada' AND o.fecha_correlativo = $1
+       WHERE o.estado = 'pagada' AND o.fecha_correlativo = $1 AND p.anulado_at IS NULL
        GROUP BY p.metodo
        ORDER BY p.metodo`,
       [fecha],
