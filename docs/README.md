@@ -883,7 +883,10 @@ conectarse recibe `conexion_lista`.
 ### Tablet del mesero
 
 La aplicación React carga en paralelo mesas, categorías y productos activos.
-El mesero puede abrir una mesa libre o reanudar la orden de una mesa ocupada.
+El mesero puede seleccionar una mesa libre o reanudar la orden de una mesa ocupada.
+La orden nueva se abre al enviar la primera ronda; seleccionar la mesa y salir
+sin enviar productos la mantiene libre. Las órdenes vacías anteriores pueden
+cerrarse con **Liberar mesa vacía**, si no tienen productos ni pagos.
 Al tocar productos se forma una ronda local donde puede:
 
 - Aumentar o reducir cantidades.
@@ -893,9 +896,12 @@ Al tocar productos se forma una ronda local donde puede:
 - Reintentar un envío pendiente sin volver a insertar los ítems.
 - Ver estados actualizados mediante Socket.io.
 
-El identificador del mesero se conserva en `localStorage`; esto es únicamente
-una solución de desarrollo hasta que exista login. La interfaz usa controles
-grandes y se adapta a tablet horizontal y pantallas más estrechas.
+La tablet consulta el modo de autenticación del servidor antes de entrar.
+Con `AUTH_REQUIRED=true` exige una cuenta en una pantalla de acceso y conserva
+la ronda en memoria si la sesión vence. Con `false` muestra **Modo sin sesión**
+y permite elegir el ID del operador o acceder con una cuenta. La interfaz usa
+controles grandes y se adapta a tablet horizontal y pantallas más estrechas.
+Contrato y comprobaciones: [Mesas y acceso](tablet-sesion-mesas.md).
 
 ### KDS de cocina
 

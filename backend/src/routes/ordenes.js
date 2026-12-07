@@ -154,6 +154,31 @@ ordenesRouter.get('/:id', requireRoleIfEnabled('mesero', 'cajero', 'cocina', 'ad
   res.json(order);
 });
 
+ordenesRouter.post('/:id/liberar-vacia', requireRoleIfEnabled('mesero', 'cajero', 'admin'), async (req, res) => {
+  const orderId = parseId(req.params.id, 'orden_id');
+  const order = await withTransaction(async (client) => {
+    await lockOperations(client);
+    const { rows } = await client.query('SELECT id, mesa_id, estado, total, fusionada_en FROM ordenes WHERE id = $1 FOR UPDATE', [orderId]);
+    const current = rows[0];
+    if (!current) throw notFound('Orden');
+    const activity = await client.query(
+      `SELECT EXISTS (SELECT 1 FROM items_orden WHERE orden_id = $1)
+           OR EXISTS (SELECT 1 FROM pagos WHERE orden_id = $1) AS tiene_movimientos`, [orderId],
+    );
+    if (activity.rows[0].tiene_movimientos || Number(current.total) !== 0 || current.estado === 'pagada' || current.fusionada_en) {
+      throw new HttpError(409, 'Solo se puede liberar una orden vacía, sin productos ni pagos');
+    }
+    if (current.estado === 'cancelada') return current;
+    ensureOpen(current);
+    await client.query("UPDATE ordenes SET estado = 'cancelada', fecha_cierre = now() WHERE id = $1", [orderId]);
+    await client.query("UPDATE mesas SET estado = 'libre' WHERE id = $1", [current.mesa_id]);
+    await audit(client, req, 'liberar_mesa_vacia', 'orden', orderId, 'Orden sin productos ni pagos');
+    return { id: current.id, mesa_id: current.mesa_id, estado: 'cancelada' };
+  });
+  emitTo(req.app.get('io'), 'tablet', 'mesa_actualizada', { mesa_id: order.mesa_id });
+  res.json({ id: order.id, mesa_id: order.mesa_id, estado: order.estado });
+});
+
 ordenesRouter.post('/:id/items', requireRoleIfEnabled('mesero', 'cajero', 'admin'), async (req, res) => {
   const orderId = parseId(req.params.id, 'orden_id');
   const data = validate(addItemsSchema, req.body);

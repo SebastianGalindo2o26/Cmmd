@@ -2,9 +2,15 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth, verifyPassword, createToken } from '../auth.js';
 import { pool } from '../db/connection.js';
+import { config } from '../config.js';
 import { HttpError, validate } from '../http.js';
 
 export const authRouter = Router();
+
+authRouter.get('/config', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ auth_required: config.authRequired });
+});
 
 const loginSchema = z.object({
   usuario: z.string().trim().min(1).max(80),

@@ -1,0 +1,8 @@
+$kind: http-request
+method: POST
+url: '{{base_url}}/ordenes/0/liberar-vacia'
+order: 15000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Rechaza ID inválido', () => pm.response.to.have.status(400));

@@ -1,0 +1,11 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/auth/config'
+order: 14000
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Configuración pública', () => pm.response.to.have.status(200));
+      pm.test('Modo de acceso explícito', () => pm.expect(pm.response.json().auth_required).to.be.a('boolean'));

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 
-export function useSocket(handlers, { token, onAuthRequired } = {}) {
+export function useSocket(handlers, { token, onAuthRequired, enabled = true } = {}) {
   const handlersRef = useRef(handlers);
   const authRequiredRef = useRef(onAuthRequired);
   const [connected, setConnected] = useState(false);
@@ -9,6 +9,10 @@ export function useSocket(handlers, { token, onAuthRequired } = {}) {
   authRequiredRef.current = onAuthRequired;
 
   useEffect(() => {
+    if (!enabled) {
+      setConnected(false);
+      return;
+    }
     const socketUrl = import.meta.env.VITE_SOCKET_URL || window.location.origin;
     const socket = io(socketUrl, {
       query: { tipo: 'tablet' },
@@ -36,7 +40,7 @@ export function useSocket(handlers, { token, onAuthRequired } = {}) {
     }
 
     return () => socket.close();
-  }, [token]);
+  }, [token, enabled]);
 
   return connected;
 }

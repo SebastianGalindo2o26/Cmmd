@@ -12,13 +12,23 @@ button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .45; }
 
 .app-shell { min-height: 100vh; padding: 18px; }
+.access-screen { min-height: 100dvh; display: grid; align-content: center; justify-items: center; padding: 24px; background: #17211b; }
+.access-card { width: min(440px, 100%); min-width: 0; padding: 32px; border-radius: 24px; color: #17211b; background: #fffdf8; }
+.access-card h1 { margin: 8px 0 12px; overflow-wrap: anywhere; }
+.access-card > p:not(.eyebrow) { color: #59645d; line-height: 1.5; }
+.access-card label { display: block; margin-top: 20px; font-weight: 800; }
+.access-card input { width: 100%; min-width: 0; min-height: 48px; margin-top: 8px; padding: 12px; border: 1px solid #c7c2b7; border-radius: 12px; }
+.access-card input:focus { outline: 2px solid #b9662f; outline-offset: 2px; }
+.access-card > button { width: 100%; min-height: 48px; margin-top: 20px; }
+.access-card > button + button { margin-top: 10px; }
+.release-table { width: 100%; min-height: 48px; }
 .topbar, .section-heading, .cart-line, .total { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .topbar { background: #17211b; color: #fff; padding: 18px 22px; border-radius: 20px; }
 .topbar > div, .topbar-actions, .products, .order-panel, .cart-line > * { min-width: 0; }
 .topbar h1, .section-heading h2 { margin: 2px 0 0; }
 .topbar-subtitle { margin: 5px 0 0; color: #c8d2cb; font-size: .78rem; }
 .eyebrow { margin: 0; color: #c28a47; font-size: .72rem; font-weight: 800; letter-spacing: .14em; }
-.topbar-actions { display: flex; align-items: center; gap: 12px; }
+.topbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 12px; }
 .user-field { display: flex; align-items: center; gap: 8px; font-size: .8rem; color: #d6ddd8; }
 .user-field input { width: 68px; border: 1px solid #526158; border-radius: 10px; padding: 9px; color: #fff; background: #26342c; }
 .connection { padding: 9px 12px; border-radius: 999px; font-size: .78rem; font-weight: 700; }
@@ -137,10 +147,6 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .dialog-actions { display: grid; grid-template-columns: auto 1fr; gap: 10px; margin-top: auto; padding-top: 18px; }
 .dialog-actions button { min-height: 52px; }
 .modifier-dialog { width: min(520px, 100%); max-height: calc(100dvh - 48px); overflow-y: auto; border-radius: 24px; background: #f8f6ef; box-shadow: 0 28px 80px rgb(0 0 0 / 35%); }
-.admin-login-dialog { width: min(430px, 100%); padding: 28px; border-radius: 22px; background: #fffdf8; box-shadow: 0 24px 70px rgb(0 0 0 / 30%); color: #17211b; }
-.admin-login-dialog h2 { margin: 5px 0 8px; }
-.admin-login-dialog label { display: block; margin-top: 16px; font-weight: 800; }
-.admin-login-dialog input { display: block; width: 100%; margin-top: 6px; padding: 11px 12px; border: 1px solid #d8d3c7; border-radius: 10px; }
 .modifier-content { padding: 24px; }
 .modifier-help { margin: 0 0 16px; color: #687269; }
 .paid-modifier-options { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 12px; }
@@ -164,6 +170,8 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 }
 
 @media (max-width: 650px) {
+  .access-screen { padding: 16px; align-content: start; }
+  .access-card { margin-top: 6vh; padding: 24px; }
   .app-shell { padding: 8px; overflow-x: clip; }
   .topbar { display: block; padding: 16px; }
   .topbar h1 { font-size: clamp(1.25rem, 6vw, 1.8rem); overflow-wrap: anywhere; }

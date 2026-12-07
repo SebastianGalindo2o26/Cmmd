@@ -45,12 +45,48 @@ function App() {
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [receipt, setReceipt] = useState(null);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [authMode, setAuthMode] = useState('checking');
+  const [loginError, setLoginError] = useState(null);
+  const [accessError, setAccessError] = useState(null);
   const [loginForm, setLoginForm] = useState({ usuario: '', password: '' });
   const [session, setSession] = useState(getUser);
   const [sessionToken, setSessionToken] = useState(getToken);
   const [userId, setUserId] = useState(() => Number(
     getUser()?.id || localStorage.getItem('pos_usuario_id') || import.meta.env.VITE_USUARIO_ID || 1,
   ));
+  const workspaceAllowed = authMode === 'optional' || (authMode === 'required' && Boolean(session && sessionToken));
+
+  async function checkAccess() {
+    setAuthMode('checking');
+    setAccessError(null);
+    try {
+      const settings = await api('/auth/config');
+      if (getToken()) {
+        try {
+          const { usuario } = await api('/auth/me');
+          if (!['mesero', 'cajero', 'admin'].includes(usuario.rol)) {
+            throw new Error('Esta cuenta no tiene permisos para usar la tablet.');
+          }
+          const user = { ...usuario, id: Number(usuario.sub) };
+          saveSession({ token: getToken(), usuario: user });
+          setSession(user);
+          saveUserId(user.id);
+        } catch (error) {
+          if (isNetworkError(error) || (error.status && error.status !== 401)) throw error;
+          clearSession();
+          setSession(null);
+          setSessionToken(null);
+          setLoginError(error.status === 401 ? 'Tu sesión venció. Inicia sesión para continuar.' : error.message);
+        }
+      } else {
+        setSession(null);
+      }
+      setAuthMode(settings.auth_required ? 'required' : 'optional');
+    } catch (error) {
+      setAccessError('No se pudo conectar con el restaurante. Revisa la conexión y vuelve a intentar.');
+      setAuthMode('error');
+    }
+  }
 
   useEffect(() => {
     if (!cart.length) return;
@@ -68,7 +104,8 @@ function App() {
 
   async function loadOrder(orderId) {
     const current = await api(`/ordenes/${orderId}`);
-    setOrder(current);
+    setOrder((previous) => previous?.id === current.id
+      ? (current.estado === 'abierta' ? current : null) : previous);
     return current;
   }
 
@@ -86,23 +123,26 @@ function App() {
       setModifiers(modifierData);
       setCategoryId((current) => current ?? categoryData[0]?.id ?? null);
     } catch (error) {
-      if (error.status === 401) setLoginOpen(true);
-      showMessage(error.message, 'error');
+      handleError(error);
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadInitial();
+    checkAccess();
     pendingCount().then(setPendingSync).catch(() => {});
+  }, []);
+
+  useEffect(() => {
     function handleOnline() {
       setOnline(true);
-      flushOfflineQueue();
+      if (workspaceAllowed) flushOfflineQueue();
+      else if (authMode === 'error') checkAccess();
     }
     function handleOffline() {
       setOnline(false);
-      showMessage('Sin conexión. Las nuevas rondas se guardarán para sincronizarse.', 'info');
+      showMessage('Sin conexión. Las rondas de cuentas abiertas se guardarán para sincronizarse; una mesa nueva necesita conexión.', 'info');
     }
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -110,7 +150,31 @@ function App() {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
+  }, [workspaceAllowed, authMode, syncing, order?.id]);
+
+  useEffect(() => {
+    if (!workspaceAllowed) return;
+    setLoading(true);
+    loadInitial();
+    flushOfflineQueue();
+  }, [workspaceAllowed]);
+
+  useEffect(() => {
+    if (!workspaceAllowed) return;
+    function refresh() {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      loadTables().catch(handleError);
+      if (order?.id) loadOrder(order.id).catch(handleError);
+    }
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    const timer = window.setInterval(refresh, 30000);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      window.clearInterval(timer);
+    };
+  }, [workspaceAllowed, order?.id]);
 
   const connected = useSocket({
     operacion_actualizada: async (payload) => {
@@ -132,7 +196,10 @@ function App() {
       loadTables().catch(handleError);
       if (order?.id) loadOrder(order.id).catch(handleError);
     },
-    mesa_actualizada: () => loadTables().catch(handleError),
+    mesa_actualizada: (payload) => {
+      loadTables().catch(handleError);
+      if (order?.id && order.mesa_id === payload.mesa_id) loadOrder(order.id).catch(handleError);
+    },
     item_estado_cambiado: (payload) => {
       setOrder((current) => {
         if (!current || current.id !== payload.orden_id) return current;
@@ -162,7 +229,8 @@ function App() {
     },
   }, {
     token: sessionToken,
-    onAuthRequired: () => setLoginOpen(true),
+    enabled: workspaceAllowed,
+    onAuthRequired: () => handleError({ status: 401 }),
   });
 
   const visibleProducts = useMemo(() => {
@@ -181,7 +249,7 @@ function App() {
   const hasUnsentItems = order?.items?.some((item) => !item.anulado_at && !item.enviado_cocina_at) ?? false;
 
   async function flushOfflineQueue() {
-    if (!navigator.onLine || syncing) return;
+    if (!navigator.onLine || syncing || (authMode !== 'optional' && !getToken())) return;
     setSyncing(true);
     try {
       const pending = await listPending();
@@ -196,6 +264,7 @@ function App() {
           await removePending(operation.id);
           completed += 1;
         } catch (error) {
+          if (error.status === 401) handleError(error);
           if (!isNetworkError(error)) {
             showMessage(`No se pudo sincronizar una operación pendiente: ${error.message}`, 'error');
           }
@@ -220,8 +289,12 @@ function App() {
 
   function handleError(error) {
     if (error.status === 401) {
+      clearSession();
+      setSession(null);
+      setSessionToken(null);
+      setAuthMode('required');
       setLoginOpen(true);
-      showMessage('Inicia sesión para continuar.', 'info');
+      setLoginError('Inicia sesión para continuar. Tu ronda se conserva en este dispositivo.');
       return;
     }
     showMessage(error.message ?? 'Ocurrió un error', 'error');
@@ -230,6 +303,7 @@ function App() {
   async function login(event) {
     event.preventDefault();
     setBusy(true);
+    setLoginError(null);
     try {
       const result = await api('/auth/login', {
         method: 'POST',
@@ -245,9 +319,8 @@ function App() {
       setLoginOpen(false);
       setLoginForm({ usuario: '', password: '' });
       showMessage(`Sesión iniciada como ${result.usuario.nombre}.`, 'success');
-      await loadInitial();
     } catch (error) {
-      showMessage(error.message ?? 'No se pudo iniciar sesión', 'error');
+      setLoginError(error.message ?? 'No se pudo iniciar sesión');
     } finally {
       setBusy(false);
     }
@@ -272,6 +345,8 @@ function App() {
     setOrder(null);
     setCart([]);
     setPaymentOpen(false);
+    setLoginError(null);
+    setLoginOpen(authMode === 'required');
     showMessage('Sesión cerrada.', 'info');
   }
 
@@ -294,12 +369,10 @@ function App() {
     setBusy(true);
     setMessage(null);
     try {
-      const selected = table.estado === 'ocupada'
+      const selected = table.orden_abierta_id
         ? await api(`/ordenes/${table.orden_abierta_id}`)
-        : await api(`/mesas/${table.id}/abrir`, {
-          method: 'POST',
-          body: JSON.stringify({ usuario_id: userId }),
-        });
+        : { id: null, mesa_id: table.id, mesa_numero: table.numero, estado: 'abierta', items: [], pagos: [], total: '0.00', saldo: '0.00' };
+      if (selected.estado !== 'abierta') throw new Error('La cuenta ya se cerró. Selecciona la mesa de nuevo.');
       setOrder(selected);
       setCart([]);
       setPaymentOpen(false);
@@ -307,6 +380,23 @@ function App() {
     } catch (error) {
       handleError(error);
       await loadTables().catch(() => {});
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function releaseEmptyTable() {
+    if (!order?.id || busy || cart.length) return;
+    setBusy(true);
+    try {
+      await api(`/ordenes/${order.id}/liberar-vacia`, { method: 'POST' });
+      setOrder(null);
+      setPaymentOpen(false);
+      await loadTables();
+      showMessage('Mesa liberada. Ya puedes comenzar una orden nueva.', 'success');
+    } catch (error) {
+      handleError(error);
+      await loadOrder(order.id).catch(() => {});
     } finally {
       setBusy(false);
     }
@@ -367,7 +457,43 @@ function App() {
 
   async function sendToKitchen() {
     if (!order || (!cart.length && !hasUnsentItems) || busy) return;
-    const orderId = order.id;
+    setBusy(true);
+    setMessage(null);
+    let orderId = order.id;
+    if (!orderId) {
+      try {
+        // Consultar de nuevo evita abrir con el estado anterior de otra tablet.
+        const latestTables = await api('/mesas');
+        setTables(latestTables);
+        const table = latestTables.find((candidate) => candidate.id === order.mesa_id);
+        let selected;
+        if (table?.orden_abierta_id) {
+          selected = await api(`/ordenes/${table.orden_abierta_id}`);
+        } else {
+          try {
+            selected = await api(`/mesas/${order.mesa_id}/abrir`, {
+              method: 'POST', body: JSON.stringify({ usuario_id: userId }),
+            });
+          } catch (error) {
+            if (error.status !== 409) throw error;
+            const updatedTables = await api('/mesas');
+            setTables(updatedTables);
+            const updatedTable = updatedTables.find((candidate) => candidate.id === order.mesa_id);
+            if (!updatedTable?.orden_abierta_id) throw error;
+            selected = await api(`/ordenes/${updatedTable.orden_abierta_id}`);
+          }
+        }
+        if (selected.estado !== 'abierta') throw new Error('La cuenta ya se cerró. Revisa la mesa antes de enviar.');
+        orderId = selected.id;
+        setOrder(selected);
+        await loadTables();
+      } catch (error) {
+        if (isNetworkError(error)) showMessage('Se necesita conexión para abrir la mesa. Los productos siguen en tu carrito; vuelve a enviar al recuperar la red.', 'info');
+        else handleError(error);
+        setBusy(false);
+        return;
+      }
+    }
     const items = cart.map(({ producto_id, cantidad, notas, modificadores }) => ({
       producto_id,
       cantidad,
@@ -388,8 +514,6 @@ function App() {
       body: null,
       key: operationKey(),
     };
-    setBusy(true);
-    setMessage(null);
     try {
       if (cart.length) {
         await api(itemOperation.path, {
@@ -480,6 +604,39 @@ function App() {
     }
   }
 
+  if (authMode === 'checking' || authMode === 'error') {
+    return (
+      <main className="access-screen">
+        <section className="access-card" aria-live="polite">
+          <p className="eyebrow">POS · MESERO</p>
+          <h1>{accessError ? 'Sin conexión al restaurante' : 'Conectando al restaurante…'}</h1>
+          <p>{accessError ?? 'Comprobando el acceso de este dispositivo.'}</p>
+          {accessError && <button className="primary" onClick={checkAccess}>Volver a intentar</button>}
+        </section>
+      </main>
+    );
+  }
+
+  if (loginOpen || !workspaceAllowed) {
+    const required = authMode === 'required' && !sessionToken;
+    return (
+      <main className="access-screen">
+        <form className="access-card" onSubmit={login}>
+          <p className="eyebrow">POS · MESERO</p>
+          <h1>Iniciar sesión</h1>
+          <p>{required ? 'Ingresa con tu cuenta para atender las mesas.' : 'Puedes usar tu cuenta o volver al modo sin sesión.'}</p>
+          {loginError && <div className="notice error" role="alert">{loginError}</div>}
+          <label htmlFor="login-user">Usuario</label>
+          <input id="login-user" name="username" required autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false} value={loginForm.usuario} onChange={(event) => setLoginForm({ ...loginForm, usuario: event.target.value })} disabled={busy} />
+          <label htmlFor="login-password">Contraseña</label>
+          <input id="login-password" name="password" required type="password" autoComplete="current-password" value={loginForm.password} onChange={(event) => setLoginForm({ ...loginForm, password: event.target.value })} disabled={busy} />
+          <button className="primary" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
+          {!required && <button type="button" className="secondary" disabled={busy} onClick={() => { setLoginOpen(false); setLoginError(null); }}>Volver a las mesas</button>}
+        </form>
+      </main>
+    );
+  }
+
   return (
     <main className="app-shell">
       <header className="topbar">
@@ -489,8 +646,8 @@ function App() {
           <p className="topbar-subtitle">Toca un producto para agregarlo a la ronda actual</p>
         </div>
         <div className="topbar-actions">
-          <label className="user-field">
-            Usuario ID
+          {!session && <label className="user-field">
+            Operador (ID)
             <input
               type="number"
               min="1"
@@ -498,14 +655,15 @@ function App() {
               onChange={(event) => saveUserId(event.target.value)}
               disabled={Boolean(order || session)}
             />
-          </label>
+          </label>}
           <span className={`connection ${connected && online ? 'online' : 'offline'}`}>
             {online ? (connected ? 'En línea' : 'Reconectando') : 'Sin conexión'}
           </span>
           {session && <span className="session-pill">{session.nombre}</span>}
+          {!session && <span className="session-pill">Modo sin sesión</span>}
           {session
-            ? <button className="secondary" onClick={logout}>Salir</button>
-            : <button className="secondary" onClick={() => setLoginOpen(true)}>Acceder</button>}
+            ? <button className="secondary" disabled={busy} onClick={logout}>Cerrar sesión</button>
+            : <button className="secondary" disabled={busy} onClick={() => { setLoginError(null); setLoginOpen(true); }}>Iniciar sesión</button>}
           {(pendingSync > 0 || syncing) && <span className="sync-status">{syncing ? 'Sincronizando…' : `${pendingSync} pendiente${pendingSync === 1 ? '' : 's'}`}</span>}
           {order && (
               <button
@@ -571,7 +729,7 @@ function App() {
           </div>
           <div className="product-grid">
             {visibleProducts.map((product) => (
-              <button key={product.id} className="product-card" onClick={() => openProduct(product)} aria-label={`Agregar ${product.nombre}`}>
+              <button key={product.id} className="product-card" disabled={busy} onClick={() => openProduct(product)} aria-label={`Agregar ${product.nombre}`}>
                 <strong>{product.nombre}</strong>
                 {product.descripcion && <small>{product.descripcion}</small>}
                 <span>{money(product.precio)}</span>
@@ -585,7 +743,7 @@ function App() {
           <div className="section-heading">
             <div>
               <p className="eyebrow">ORDEN ACTUAL</p>
-              <h2>{order ? `#${order.id}` : 'Sin mesa'}</h2>
+              <h2>{order ? (order.id ? `#${order.id}` : `Mesa ${order.mesa_numero} · Ronda nueva`) : 'Sin mesa'}</h2>
             </div>
             {order && <span>{order.items.length} guardados</span>}
           </div>
@@ -610,12 +768,13 @@ function App() {
                 </div>
                 {item.modificadores?.length > 0 && <small>Extra: {item.modificadores.map((modifier) => modifier.nombre).join(', ')}</small>}
                 <div className="quantity">
-                  <button type="button" onClick={() => updateCartItem(item.lineId, { cantidad: item.cantidad - 1 })}>−</button>
+                  <button type="button" disabled={busy} onClick={() => updateCartItem(item.lineId, { cantidad: item.cantidad - 1 })}>−</button>
                   <span>{item.cantidad}</span>
-                  <button type="button" onClick={() => updateCartItem(item.lineId, { cantidad: item.cantidad + 1 })}>+</button>
+                  <button type="button" disabled={busy} onClick={() => updateCartItem(item.lineId, { cantidad: item.cantidad + 1 })}>+</button>
                 </div>
                 <input
                   value={item.notas}
+                  disabled={busy}
                   maxLength="500"
                   placeholder="Nota para cocina"
                   onChange={(event) => updateCartItem(item.lineId, { notas: event.target.value })}
@@ -625,6 +784,9 @@ function App() {
 
             {order && !order.items.length && !cart.length && (
               <p className="empty">Toca un producto para comenzar la orden.</p>
+            )}
+            {order?.id && !order.items.length && !order.pagos.length && !cart.length && Number(order.total) === 0 && (
+              <button className="secondary release-table" disabled={busy} onClick={releaseEmptyTable}>Liberar mesa vacía</button>
             )}
           </div>
 
@@ -712,18 +874,6 @@ function App() {
         <PaymentReceipt receipt={receipt} money={money} onClose={() => setReceipt(null)} />
       )}
 
-      {loginOpen && (
-        <div className="dialog-backdrop" role="presentation">
-          <form className="admin-login-dialog" onSubmit={login}>
-            <p className="eyebrow">ACCESO DE OPERADOR</p>
-            <h2>Iniciar sesión</h2>
-            <p className="modifier-help">Usa una cuenta de mesero, cajero o administrador.</p>
-            <label>Usuario<input required autoFocus value={loginForm.usuario} onChange={(event) => setLoginForm({ ...loginForm, usuario: event.target.value })} /></label>
-            <label>Contraseña<input required type="password" value={loginForm.password} onChange={(event) => setLoginForm({ ...loginForm, password: event.target.value })} /></label>
-            <div className="dialog-actions"><button type="button" className="secondary" onClick={() => setLoginOpen(false)}>Cancelar</button><button className="primary" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button></div>
-          </form>
-        </div>
-      )}
     </main>
   );
 }

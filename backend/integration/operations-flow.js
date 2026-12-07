@@ -79,6 +79,7 @@ try {
   }
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   base = `http://127.0.0.1:${server.address().port}/api`;
+  assert.equal((await request('/auth/config', undefined, 200, 'anonymous')).auth_required, true);
   for (const [tipo, rol] of [['kds', 'cocina'], ['tablet', 'mesero']]) {
     const socket = connectSocket(base.replace('/api', ''), { query: { tipo }, auth: { token: tokens[rol] } });
     clients.push(socket); await once(socket, 'connect');
@@ -138,7 +139,18 @@ try {
   assert.equal((await request(`/ordenes/${c.id}`)).fusionada_en, b.id);
   await op(`/ordenes/${b.id}/cancelar`);
   const empty = await orderFor(tables[4], []);
-  await op(`/ordenes/${empty.id}/cancelar`);
+  await request(`/ordenes/${empty.id}/liberar-vacia`, {}, 403, 'cocina');
+  await request(`/ordenes/${empty.id}/liberar-vacia`, {}, 401, 'anonymous');
+  const tableUpdate = once(clients[1], 'mesa_actualizada');
+  assert.equal((await request(`/ordenes/${empty.id}/liberar-vacia`, {}, 200, 'mesero')).estado, 'cancelada');
+  assert.equal((await tableUpdate)[0].mesa_id, tables[4].id);
+  assert.equal((await request('/mesas')).find((table) => table.id === tables[4].id).estado, 'libre');
+  const replacement = await orderFor(tables[4], []);
+  await request(`/ordenes/${empty.id}/liberar-vacia`, {}, 200, 'mesero');
+  assert.equal((await request('/mesas')).find((table) => table.id === tables[4].id).orden_abierta_id, replacement.id);
+  await request(`/ordenes/${replacement.id}/liberar-vacia`, {}, 200, 'cajero');
+  await request(`/ordenes/${a.id}/liberar-vacia`, {}, 409, 'mesero');
+  await request(`/ordenes/${c.id}/liberar-vacia`, {}, 409, 'mesero');
   const paidShift = await request('/operacion/caja');
   assert.equal(paidShift.abierto.esperado_actual, '120.00');
   assert.equal(paidShift.abierto.tarjeta_actual, '0.00');
@@ -176,6 +188,7 @@ try {
   const edge = await orderFor(tables[4], [1, 1]);
   await request(`/ordenes/${edge.id}/enviar-cocina`, {});
   const partial = await request(`/ordenes/${edge.id}/pagos`, { metodo: 'efectivo', monto: '10.00' }, 201);
+  await request(`/ordenes/${edge.id}/liberar-vacia`, {}, 409, 'mesero');
   const edgeDetail = await request(`/ordenes/${edge.id}`);
   await op(`/ordenes/${edge.id}/items/${edgeDetail.items[0].id}/anular`, {}, 409);
   await op(`/ordenes/${edge.id}/pagos/${partial.pago.id}/anular`);
