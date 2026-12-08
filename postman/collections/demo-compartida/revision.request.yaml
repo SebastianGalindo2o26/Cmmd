@@ -1,0 +1,10 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/demo'
+order: 1000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Estado compartido disponible', () => pm.response.to.have.status(200));
+      pm.test('Revisión y generación', () => { const data = pm.response.json(); pm.expect(data.revision).to.be.a('number'); pm.expect(data.generation).to.be.a('string'); });
+      pm.test('No cachea el estado', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));

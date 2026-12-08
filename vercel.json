@@ -4,6 +4,9 @@
   "buildCommand": "npm run build:demo",
   "outputDirectory": "demo-dist",
   "installCommand": "npm ci",
+  "functions": {
+    "api/demo.mjs": { "maxDuration": 30 }
+  },
   "headers": [
     {
       "source": "/(.*)",

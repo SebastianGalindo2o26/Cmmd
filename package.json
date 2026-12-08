@@ -15,7 +15,7 @@
     "build:frontends": "npm run build --workspace tablet-app && npm run build --workspace kds-display && npm run build --workspace admin-panel",
     "build:demo": "node scripts/build-demo.mjs",
     "preview:demo": "node scripts/serve-demo.mjs",
-    "test:demo": "node --test demo/test/store.test.mjs",
+    "test:demo": "node --test demo/test/store.test.mjs demo/test/shared-api.test.mjs",
     "test:demo-ui": "node backend/integration/demo-ui.mjs",
     "start": "npm run start --workspace backend",
     "migrate": "npm run migrate --workspace backend",
@@ -27,5 +27,8 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "dependencies": {
+    "pg": "^8.16.3"
   }
 }

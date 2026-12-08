@@ -36,6 +36,7 @@ export function useSocket(handlers, { token, onAuthRequired, enabled = true } = 
       'pago_registrado',
       'orden_cerrada',
       'operacion_actualizada',
+      'demo_actualizada',
     ]) {
       socket.on(event, (payload) => handlersRef.current[event]?.(payload));
     }

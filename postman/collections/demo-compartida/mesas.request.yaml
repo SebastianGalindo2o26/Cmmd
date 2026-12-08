@@ -1,0 +1,14 @@
+$kind: http-request
+method: POST
+url: '{{base_url}}/api/demo'
+order: 2000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"path":"/mesas","method":"GET"}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Consulta las mesas compartidas', () => pm.response.to.have.status(200));
+      pm.test('Lista con estado de cada mesa', () => { const data = pm.response.json(); pm.expect(data.result).to.be.an('array'); pm.expect(data.result[0]).to.have.property('estado'); });

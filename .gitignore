@@ -3,6 +3,7 @@ dist/
 demo-dist/
 .env
 .env.production
+.env.demo.local
 *.log
 coverage/
 .DS_Store

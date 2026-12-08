@@ -1,0 +1,9 @@
+$kind: http-request
+method: DELETE
+url: '{{base_url}}/api/demo'
+order: 4000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Rechaza métodos ajenos al transporte', () => pm.response.to.have.status(405));
+      pm.test('Publica los métodos admitidos', () => pm.expect(pm.response.headers.get('Allow')).to.include('GET'));

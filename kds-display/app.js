@@ -107,6 +107,10 @@ Alpine.data('kds', () => ({
       this.loadOrders();
       this.showNotice('Administración actualizó una cuenta. Revisa las comandas.', 'round');
     });
+    this.socket.on('demo_actualizada', () => {
+      this.revision += 1;
+      this.loadOrders();
+    });
   },
 
   async loadOrders() {

@@ -4,7 +4,7 @@ import { clearSession, getToken, getUser, saveSession } from './auth.js';
 import { PaymentDialog, PaymentReceipt } from './components/PaymentDialog.jsx';
 import { useSocket } from './hooks/useSocket.js';
 import { enqueue, listPending, pendingCount, removePending } from './offlineQueue.js';
-import { sessionKey } from '../../shared/demo/client.js';
+import { isDemo, sessionKey } from '../../shared/demo/client.js';
 
 const currency = new Intl.NumberFormat('es-GT', {
   style: 'currency',
@@ -84,7 +84,7 @@ function App() {
       }
       setAuthMode(settings.auth_required ? 'required' : 'optional');
     } catch (error) {
-      setAccessError('No se pudo conectar con el restaurante. Revisa la conexión y vuelve a intentar.');
+      setAccessError(isDemo ? error.message : 'No se pudo conectar con el restaurante. Revisa la conexión y vuelve a intentar.');
       setAuthMode('error');
     }
   }
@@ -178,6 +178,10 @@ function App() {
   }, [workspaceAllowed, order?.id]);
 
   const connected = useSocket({
+    demo_actualizada: () => {
+      loadInitial();
+      if (order?.id) loadOrder(order.id).catch(handleError);
+    },
     operacion_actualizada: async (payload) => {
       try {
         await loadTables();
@@ -534,7 +538,7 @@ function App() {
         'success',
       );
     } catch (error) {
-      if (isNetworkError(error)) {
+      if (isNetworkError(error) && !isDemo) {
         if (itemOperation) await enqueue(itemOperation);
         await enqueue(sendOperation);
         setCart([]);

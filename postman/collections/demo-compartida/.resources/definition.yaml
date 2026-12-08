@@ -1,0 +1,5 @@
+$kind: collection
+name: Demo compartida
+description: Lecturas y rechazos sin modificar datos. Ejecutar contra preview local o demo de prueba configurada.
+variables:
+  base_url: 'http://127.0.0.1:4173'

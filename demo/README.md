@@ -1,21 +1,42 @@
-# Demostración para Vercel
+# Demostración compartida para Vercel
 
-Esta rama ofrece una presentación estática del POS. Usa las pantallas reales de
-tablet, cocina y administración con un motor de datos ficticios en el navegador.
-No requiere PostgreSQL, Docker, variables secretas, impresora ni un backend.
+La rama `demo` permite probar el flujo desde **iPad, PC y otros dispositivos**.
+Tablet, cocina y administración usan la misma base de datos ficticios y se
+actualizan aproximadamente cada dos segundos mientras están visibles. Todos
+deben abrir el mismo despliegue; no necesitan compartir navegador ni red Wi-Fi.
 
-## Publicar
+Esta versión está preparada en el repositorio. No se ha desplegado ni creado
+una base de datos en la cuenta del usuario.
 
-1. Importa `SebastianGalindo2o26/Cmmd` en Vercel y selecciona la rama `demo`.
-2. Usa la raíz del repositorio como Root Directory y el preset **Other**.
-3. `vercel.json` configura `npm ci`, `npm run build:demo` y la salida `demo-dist`.
-4. Si quieres que la URL principal muestre esta versión, selecciona `demo` como
-   Production Branch en ese proyecto de Vercel. No cambies la rama del POS real.
-5. No agregues `DATABASE_URL`, claves del restaurante ni URLs de APIs reales.
+## Preparación de Vercel (cuando se autorice desplegar)
 
-La salida contiene `/` (presentación), `/tablet/`, `/kds/` y `/admin/`.
-Vercel sirve archivos estáticos; no hay funciones ni servidor WebSocket.
-Configuración: https://vercel.com/docs/project-configuration/vercel-json
+1. Importa `SebastianGalindo2o26/Cmmd`, rama `demo`, raíz del repositorio,
+   preset **Other**. Para el dominio principal de ese proyecto, selecciona
+   `demo` como Production Branch.
+2. En **Storage**, conecta una base PostgreSQL **de prueba**, por ejemplo Neon.
+   Puedes usar también una instancia PostgreSQL de pruebas que ya tengas.
+3. En **Settings → Environment Variables**, agrega `DEMO_DATABASE_URL` con la
+   cadena de conexión PostgreSQL de esa base. Con Neon utiliza la conexión
+   agrupada (pooled) y conserva `sslmode=require`. Habilita la variable para
+   el entorno de Vercel que vayas a probar (Production o Preview).
+   Esta variable es exclusivamente del servidor: no lleva prefijo `VITE_`.
+4. `vercel.json` define `npm ci`, `npm run build:demo`, `demo-dist` y la
+   función `api/demo.mjs`. Al desplegar, esa función crea su tabla de ejemplo
+   en la primera petición. No se requieren migraciones del POS real.
+5. Abre la misma URL desde todos los dispositivos:
+   - iPad/mesero: `https://TU-DEMO.vercel.app/tablet/`
+   - PC/cocina: `https://TU-DEMO.vercel.app/kds/`
+   - Administración: `https://TU-DEMO.vercel.app/admin/`
+
+Si falta la variable o la base no responde, la pantalla muestra el error y no
+continúa con una copia local desconectada. Los permisos de acceso al despliegue
+de Vercel deben permitir entrar a quienes harán la prueba.
+
+Referencias oficiales:
+[funciones Node](https://vercel.com/docs/functions/runtimes/node-js),
+[Storage](https://vercel.com/docs/marketplace-storage),
+[conexiones agrupadas de Neon](https://neon.com/docs/connect/connection-pooling).
+Contrato, transacciones, errores e idempotencia: [shared-api.md](shared-api.md).
 
 ## Probar localmente
 
@@ -25,37 +46,62 @@ npm run build:demo
 npm run preview:demo
 ```
 
-Abre `http://127.0.0.1:4173`. Acceso ya preparado como administrador demo.
-Si pruebas el formulario, usa `admin_demo` / `demo1234` (también hay
-`mesero_demo`, `cocina_demo` y `cajero_demo`, con la misma contraseña de prueba).
-Los usuarios creados durante la demo usan esa misma clave ficticia. Las
-contraseñas escritas en el formulario de usuarios no se conservan.
+Abre `http://127.0.0.1:4173` desde dos navegadores diferentes. El preview sin
+variables comparte un repositorio en memoria dentro del proceso Node; se borra
+al detenerlo. **Ese modo no se utiliza en Vercel**.
+
+Para comprobar PostgreSQL localmente, copia `.env.demo.example` a
+`.env.demo.local`, configura una base de pruebas y ejecuta:
+
+```sh
+node --env-file=.env.demo.local scripts/serve-demo.mjs
+```
+
+El acceso está preparado como administrador demo. Para probar el formulario:
+`admin_demo` / `demo1234`. También existen `mesero_demo`, `cocina_demo` y
+`cajero_demo`, con la misma clave ficticia. La demo no guarda las contraseñas
+que los visitantes escriban al crear o editar usuarios.
 
 ## Alcance
 
-- Menú de 12 productos, extras, ocho mesas y comandas de ejemplo.
-- Tomar rondas, enviar a cocina, avanzar estados y simular pagos parciales o completos.
-- Catálogo, usuarios ficticios, cuentas, correcciones, caja, reportes y auditoría.
-- Datos persistidos en `localStorage`, separados de la sesión y cola del POS real.
-- Comunicación entre pestañas del mismo origen y perfil de navegador. Las
-  pestañas usan BroadcastChannel, con actualización alternativa por storage;
-  Web Locks serializa las operaciones cuando está disponible.
-- Cada navegador/dispositivo tiene su propia demostración. Abrir tablet en un
-  teléfono y cocina en otra computadora no sincroniza sus datos.
-- «Reiniciar demo» restaura los ejemplos y avisa a las otras pestañas abiertas.
-- Los cobros no procesan dinero; los tickets no imprimen ni envían nada por red.
-- No se registran service workers en esta compilación. El modo normal conserva
-  el servidor y comportamiento del POS, pero no se publica en Vercel.
+- Ocho mesas, menú de doce productos, extras y comandas de ejemplo.
+- Rondas, estados de cocina, pagos simulados, catálogo, correcciones, caja,
+  reportes y auditoría compartidos entre dispositivos.
+- Cambios serializados en una transacción con bloqueo de fila en PostgreSQL.
+  Los reintentos con la misma clave no duplican productos ni pagos.
+- Sin Socket.io: consulta HTTP de revisión, recuperación al volver a la pantalla
+  y reconexión al recuperar Internet.
+- «Reiniciar demo» restaura los ejemplos **para todos los dispositivos**. Cambia
+  la generación para rechazar peticiones viejas; las pantallas conectadas recargan.
+- La sesión ficticia y el carrito que aún no se ha enviado son propios de cada
+  dispositivo. Para operar y compartir datos se necesita conexión.
+- Los cobros y tickets son simulados. No se procesa dinero ni se imprime.
+- El endpoint es público y permite recorrer las operaciones de demostración:
+  no introducir datos ni ventas reales. No utilizar la base del restaurante.
+- No se registra service worker en la compilación de demo.
 
-No usar esta versión para atender pedidos o registrar ventas reales. Las
-validaciones y sesiones simuladas permiten mostrar el flujo; no sustituyen las
-garantías del backend transaccional de producción.
+## Comprobaciones reproducibles
 
-## Verificación
+- `npm run test:demo`: motor, HTTP real, dos instancias de función sobre un
+  repositorio de prueba compartido, peticiones concurrentes, reintentos, pagos,
+  reinicio, generación anterior, límites y errores. Verifica también el uso
+  de commit/rollback y bloqueo de fila con un cliente PostgreSQL simulado.
+- `npm run test:demo-ui`: dos procesos Chrome con perfiles independientes,
+  sin cookies ni almacenamiento común. Prueba tablet → cocina → estados →
+  cobro → reporte actualizado en otra PC, persistencia, reinicio remoto,
+  errores de conexión y anchos de 320, 390, 768 y 1280 px. Usa HTTP y el motor
+  reales, con repositorio en memoria para no necesitar credenciales externas.
+- `postman collection run postman/collections/demo-compartida --env-var base_url=http://127.0.0.1:4173`:
+  lecturas y rechazos reutilizables contra el preview.
+- `npm test` y `npm run test:tablet-ui`: regresión del modo normal.
 
-`npm run test:demo` comprueba el motor de ejemplos; `npm run test:demo-ui`
-recorre las pantallas compiladas con Chrome (ajusta `CHROME_PATH` si hace falta).
-Este último inicia únicamente un servidor de archivos estáticos y comprueba el
-envío entre pestañas, cocina, cobro, reportes, persistencia y reinicio, sin
-solicitudes a `/api` ni conexiones Socket.io. También comprueba anchos de 320,
-390, 768 y 1280 px. `npm test` y `npm run test:tablet-ui` verifican el modo normal.
+Estas comprobaciones locales no prueban una instancia Neon ni un despliegue
+real de Vercel. Esa validación requiere conectar la base de pruebas y autorizar
+el despliegue. Postman no tiene sesión de cuenta; no se consultaron consumidores
+ni contratos externos al repositorio.
+
+Verificación del 8 de diciembre de 2026: 38 pruebas del repositorio y la demo
+aprobadas; compilaciones normal y demo correctas; 11 aserciones de Postman contra
+la API local y recorrido Chrome con dos perfiles independientes aprobados.
+Las pruebas HTTP y de navegador usaron el repositorio de prueba en memoria;
+el contrato de transacciones PostgreSQL se comprobó con cliente simulado.

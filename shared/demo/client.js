@@ -1,77 +1,132 @@
-import { createDemoStore, DEMO_STATE_KEY } from './store.js';
 import './demo.css';
 
 export const isDemo = import.meta.env?.VITE_DEMO === 'true';
 export const sessionKey = (key) => isDemo ? `ccmm_demo_${key}` : key;
 const listeners = new Set();
-let channel;
-let store;
+let revision = 0;
+let generation = null;
+let connected = false;
+let resetting = false;
+let polling;
+const pendingWrites = new Map();
+const demoUser = { id: 1, usuario: 'admin_demo', nombre: 'Administrador Demo', rol: 'admin', activo: true };
+const operationId = () => globalThis.crypto?.randomUUID?.() ?? `demo-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-function dispatch(event, payload) {
-  for (const listener of listeners) listener(event, payload);
+function dispatch(event, payload) { for (const listener of listeners) listener(event, payload); }
+function connection(ok, error) {
+  const changed = connected !== ok;
+  connected = ok;
+  const caption = document.querySelector('.demo-caption');
+  if (caption) caption.textContent = ok ? 'Demo compartida · Sin cobros reales' : error?.code === 'demo_database_missing' ? 'Falta conectar la base de datos de prueba' : 'Sin conexión · Reintentando';
+  if (changed) dispatch(ok ? 'connect' : 'disconnect');
 }
-function getStore() {
-  if (store) return store;
-  if (typeof BroadcastChannel !== 'undefined') {
-    channel = new BroadcastChannel('ccmm-demo-events-v1');
-    channel.onmessage = ({ data }) => dispatch(data.event, data.payload);
-  } else {
-    window.addEventListener('storage', ({ key }) => {
-      if (key === DEMO_STATE_KEY) dispatch('operacion_actualizada', { orden_ids: store.snapshot().orders.map((order) => order.id) });
-    });
+function receive(payload) {
+  if (payload.revision < revision) return;
+  const restored = generation && generation !== payload.generation;
+  const changed = payload.revision > revision;
+  revision = payload.revision; generation = payload.generation;
+  connection(true);
+  if (restored && !resetting) { location.reload(); return; }
+  if (changed) {
+    for (const { event, payload: data } of payload.events ?? []) dispatch(event, data);
+    dispatch('demo_actualizada', {});
+    window.dispatchEvent(new Event('ccmm-demo-updated'));
   }
-  store = createDemoStore({ storage: localStorage, emit(event, payload) {
-    channel?.postMessage({ event, payload });
-    queueMicrotask(() => dispatch(event, payload));
-  } });
-  return store;
+}
+async function send(data) {
+  let response;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try {
+    response = await fetch('/api/demo', {
+      method: data ? 'POST' : 'GET', cache: 'no-store', signal: controller.signal,
+      ...(data ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) } : {}),
+    });
+  } catch {
+    const error = Object.assign(new Error('Sin conexión con la demo compartida. Revisa Internet y vuelve a intentar.'), { status: 503 });
+    connection(false, error); throw error;
+  } finally { clearTimeout(timeout); }
+  let payload;
+  try { payload = await response.json(); } catch {
+    const error = Object.assign(new Error('La función de demo compartida no está disponible. Revisa el despliegue de Vercel.'), { status: 503 });
+    connection(false, error); throw error;
+  }
+  if (!response.ok) {
+    const error = Object.assign(new Error(payload.error ?? 'No se pudo completar la operación.'), { status: response.status, code: payload.code });
+    if (error.status >= 500) connection(false, error);
+    throw error;
+  }
+  receive(payload);
+  return payload.result;
+}
+function poll() {
+  polling ??= send().finally(() => { polling = null; });
+  return polling;
 }
 
 export async function demoApi(path, options = {}) {
-  // Serializa las escrituras entre pestañas cuando el navegador ofrece Web Locks.
-  const execute = () => getStore().request(path, options);
-  if (navigator.locks?.request) return navigator.locks.request('ccmm-demo-state', execute);
-  return execute();
+  const method = options.method ?? 'GET';
+  const body = options.body ? JSON.parse(options.body) : undefined;
+  if (method !== 'GET' && !generation) await poll();
+  const fingerprint = JSON.stringify([method, path, body]);
+  const idempotencyKey = method === 'GET' ? undefined : pendingWrites.get(fingerprint) ?? options.headers?.['Idempotency-Key'] ?? operationId();
+  if (idempotencyKey) pendingWrites.set(fingerprint, idempotencyKey);
+  const data = { path, method, body, generation, idempotencyKey };
+  try {
+    let result;
+    try { result = await send(data); }
+    catch (error) {
+      if (!idempotencyKey || error.status !== 503) throw error;
+      // Repetir con la misma clave no duplica una operación ya guardada.
+      result = await send(data);
+    }
+    pendingWrites.delete(fingerprint);
+    return result;
+  } catch (error) {
+    if (error.status < 500) pendingWrites.delete(fingerprint);
+    throw error;
+  }
 }
 
 export function createDemoSocket() {
-  getStore();
   const handlers = new Map();
   let closed = false;
-  const receive = (event, payload) => handlers.get(event)?.forEach((handler) => handler(payload));
-  listeners.add(receive);
+  const receiveEvent = (event, payload) => handlers.get(event)?.forEach((handler) => handler(payload));
+  listeners.add(receiveEvent);
   const socket = {
     on(event, handler) { if (!handlers.has(event)) handlers.set(event, new Set()); handlers.get(event).add(handler); return socket; },
-    close() { closed = true; listeners.delete(receive); handlers.clear(); },
+    close() { closed = true; listeners.delete(receiveEvent); handlers.clear(); },
   };
-  queueMicrotask(() => { if (!closed) { receive('connect'); receive('conexion_lista', {}); } });
+  queueMicrotask(() => { if (!closed && connected) { receiveEvent('connect'); receiveEvent('conexion_lista', {}); } });
   return socket;
 }
 
 export function installDemoUi() {
   if (!isDemo || document.querySelector('.demo-nav')) return;
-  let resetting = false;
-  const state = getStore().snapshot();
   if (!localStorage.getItem(sessionKey('pos_auth_token'))) {
-    localStorage.setItem(sessionKey('pos_auth_token'), 'demo-local-session');
-    localStorage.setItem(sessionKey('pos_auth_user'), JSON.stringify(state.users[0]));
+    localStorage.setItem(sessionKey('pos_auth_token'), 'demo-shared-session');
+    localStorage.setItem(sessionKey('pos_auth_user'), JSON.stringify(demoUser));
   }
   const nav = document.createElement('nav');
-  nav.className = 'demo-nav';
-  nav.setAttribute('aria-label', 'Demostración del restaurante');
-  nav.innerHTML = '<a class="demo-brand" href="/">POS <strong>DEMO</strong></a><span class="demo-caption">Datos ficticios · Sin cobros reales</span><div class="demo-links"><a href="/tablet/">Tablet</a><a href="/kds/">Cocina</a><a href="/admin/">Administración</a><button type="button" class="demo-reset">Reiniciar demo</button></div>';
-  for (const link of nav.querySelectorAll('a')) {
-    if (link.getAttribute('href') === location.pathname) link.setAttribute('aria-current', 'page');
-  }
+  nav.className = 'demo-nav'; nav.setAttribute('aria-label', 'Demostración del restaurante');
+  nav.innerHTML = '<a class="demo-brand" href="/">POS <strong>DEMO</strong></a><span class="demo-caption" aria-live="polite">Conectando demo compartida…</span><div class="demo-links"><a href="/tablet/">Tablet</a><a href="/kds/">Cocina</a><a href="/admin/">Administración</a><button type="button" class="demo-reset">Reiniciar demo</button></div>';
+  for (const link of nav.querySelectorAll('a')) if (link.getAttribute('href') === location.pathname) link.setAttribute('aria-current', 'page');
   nav.querySelector('button').addEventListener('click', async () => {
-    if (!window.confirm('¿Restaurar los datos de ejemplo? Se borrarán los cambios de esta demo en este navegador.')) return;
-    resetting = true;
-    const reset = () => getStore().reset();
-    if (navigator.locks?.request) await navigator.locks.request('ccmm-demo-state', reset); else reset();
-    localStorage.removeItem(sessionKey('pos_auth_token'));
-    localStorage.removeItem(sessionKey('pos_auth_user'));
-    location.href = '/';
+    if (!window.confirm('¿Restaurar los datos de ejemplo? Se reiniciará la demo para TODOS los dispositivos conectados.')) return;
+    const button = nav.querySelector('button'); button.disabled = true;
+    try {
+      if (!generation) await poll();
+      resetting = true;
+      await send({ reset: true, generation, idempotencyKey: operationId() });
+      location.href = '/';
+    } catch (error) { resetting = false; button.disabled = false; window.alert(error.message); }
   });
-  listeners.add((event) => { if (event === 'demo_reiniciada' && !resetting) location.reload(); });
   document.body.prepend(nav);
+  const update = () => { if (document.visibilityState === 'visible' && navigator.onLine) poll().catch(() => {}); };
+  setInterval(update, 2000);
+  document.addEventListener('visibilitychange', update);
+  window.addEventListener('focus', update);
+  window.addEventListener('online', update);
+  window.addEventListener('offline', () => connection(false));
+  update();
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api.js';
 import { OperationsPanel } from './OperationsPanel.jsx';
-import { sessionKey } from '../../shared/demo/client.js';
+import { isDemo, sessionKey } from '../../shared/demo/client.js';
 
 const currency = new Intl.NumberFormat('es-GT', {
   style: 'currency',
@@ -159,6 +159,13 @@ function App() {
     if (tab === 'usuarios') loadUsers().catch(handleError);
     if (tab === 'ordenes') loadOrders().catch(handleError);
     if (tab === 'reportes') loadReport().catch(handleError);
+  }, [tab, date]);
+
+  useEffect(() => {
+    if (!isDemo) return;
+    const update = () => refresh();
+    window.addEventListener('ccmm-demo-updated', update);
+    return () => window.removeEventListener('ccmm-demo-updated', update);
   }, [tab, date]);
 
   function editProduct(product) {

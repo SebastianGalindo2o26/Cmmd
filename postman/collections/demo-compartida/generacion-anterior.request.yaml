@@ -1,0 +1,14 @@
+$kind: http-request
+method: POST
+url: '{{base_url}}/api/demo'
+order: 3000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"path":"/mesas/1/abrir","method":"POST","body":{"usuario_id":2},"generation":"previous-demo-generation","idempotencyKey":"postman-stale-request"}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Impide escribir tras reiniciar otra generación', () => pm.response.to.have.status(409));
+      pm.test('Error explica cómo continuar', () => pm.expect(pm.response.json().error).to.include('Recarga'));

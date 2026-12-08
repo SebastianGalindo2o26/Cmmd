@@ -19,4 +19,4 @@ for (const [source, destination] of [['tablet-app', 'tablet'], ['kds-display', '
 // El service worker de producción no debe controlar una presentación.
 await rm(join(output, 'tablet/sw.js'), { force: true });
 await cp(join(root, 'demo/README.md'), join(output, 'demo-info.txt'));
-console.log('Demo estática lista en demo-dist/. No requiere servidor, secretos ni base de datos.');
+console.log('Pantallas listas en demo-dist/. La función api/demo.mjs requiere DEMO_DATABASE_URL en Vercel.');

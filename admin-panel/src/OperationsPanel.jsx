@@ -35,6 +35,13 @@ export function OperationsPanel({ session, money }) {
   }
   useEffect(() => { refresh(); }, [view]);
 
+  useEffect(() => {
+    if (!isDemo) return;
+    const update = () => { refresh(); if (detail?.id) selectOrder(detail); };
+    window.addEventListener('ccmm-demo-updated', update);
+    return () => window.removeEventListener('ccmm-demo-updated', update);
+  }, [view, detail?.id]);
+
   async function selectOrder(order) {
     const request = ++detailRequest.current;
     setDetail(null); setError('');

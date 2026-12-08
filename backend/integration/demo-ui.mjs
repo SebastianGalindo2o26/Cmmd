@@ -1,143 +1,120 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import express from 'express';
+import { demoBrowser } from './demo-browser.mjs';
+import { createDemoHandler } from '../../server/demo-handler.mjs';
+import { createMemoryDemoRepository } from '../../server/demo-repository.mjs';
 
-// Solo archivos estáticos, igual que el despliegue de Vercel. Ninguna API simulada por HTTP.
+// Dos procesos Chrome y perfiles separados: sin localStorage, cookies o canales
+// compartidos. HTTP y el motor son reales; el repositorio de prueba está en memoria.
+const repository = createMemoryDemoRepository();
+const handler = createDemoHandler({ repository });
 const web = express();
+let unavailable = false;
+let requests = 0;
+web.all('/api/demo', (req, res) => {
+  requests += 1;
+  if (unavailable) return res.status(503).json({ error: 'Configura DEMO_DATABASE_URL para conectar los dispositivos.', code: 'demo_database_missing' });
+  return handler(req, res);
+});
 web.use(express.static(fileURLToPath(new URL('../../demo-dist', import.meta.url))));
-const apiCalls = [];
-web.use((req, res) => { apiCalls.push(req.url); res.sendStatus(404); });
 const server = createServer(web);
 server.listen(0, '127.0.0.1'); await once(server, 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;
-const profile = await mkdtemp(join(tmpdir(), 'ccmm-vercel-demo-'));
-const browser = spawn(process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  ['--headless=new', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
-  { windowsHide: true, stdio: 'ignore' });
-const pending = new Map();
-const exceptions = [];
-let socket;
-let sequence = 0;
-const delay = (ms) => new Promise((done) => setTimeout(done, ms));
-function call(method, params = {}) {
-  return new Promise((done, fail) => {
-    const id = ++sequence;
-    const timer = setTimeout(() => { pending.delete(id); fail(new Error(`Tiempo agotado: ${method}`)); }, 10000);
-    pending.set(id, { done, fail, timer }); socket.send(JSON.stringify({ id, method, params }));
-  });
+const browsers = [];
+const state = () => repository.snapshot().state;
+async function width(browser, size) {
+  await browser.call('Emulation.setDeviceMetricsOverride', { width: size, height: 900, deviceScaleFactor: 1, mobile: size < 650 });
+  assert.equal(await browser.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `Desbordamiento a ${size}px`);
 }
-async function evaluate(expression) {
-  const result = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
-  if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
-  return result.result?.value;
-}
-async function until(expression) {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (await evaluate(`Boolean(${expression})`)) return;
-    await delay(100);
+async function addRound(tablet, mesa, extra = true) {
+  await tablet.evaluate(`Array.from(document.querySelectorAll('.table-button')).find(button => button.querySelector('strong').textContent === 'Mesa ${mesa}').click()`);
+  await tablet.until(`document.querySelector('.topbar h1')?.textContent === 'Mesa ${mesa}'`);
+  await tablet.evaluate(`document.querySelectorAll('.categories button')[1].click()`);
+  await tablet.until(`document.querySelector('.product-card strong')?.textContent === 'Hamburguesa clásica'`);
+  await tablet.evaluate(`document.querySelector('.product-card').click()`);
+  await tablet.until(`document.querySelector('.modifier-dialog')`);
+  if (extra) {
+    await tablet.evaluate(`document.querySelector('.paid-modifier-options button').click()`);
+    await tablet.until(`document.querySelector('.paid-modifier-options button.selected')`);
   }
-  throw new Error(`No apareció: ${expression}`);
+  await tablet.evaluate(`document.querySelector('.modifier-dialog .primary').click()`);
+  await tablet.until(`document.querySelector('.cart-item')`);
+  await tablet.click('Enviar a cocina');
+  await tablet.until(`document.querySelector('.saved-item') && !document.querySelector('.cart-item')`);
 }
-const click = (label, doc = 'document') => evaluate(`Array.from(${doc}.querySelectorAll('button')).find(button => button.textContent.trim() === ${JSON.stringify(label)})?.click()`);
-const state = () => evaluate(`JSON.parse(localStorage.getItem('ccmm_demo_state_v1'))`);
-async function width(size) {
-  await call('Emulation.setDeviceMetricsOverride', { width: size, height: 900, deviceScaleFactor: 1, mobile: size < 650 });
-  assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `Desbordamiento horizontal a ${size}px`);
+async function pay(tablet) {
+  await tablet.evaluate(`document.querySelector('.charge-button').click()`);
+  await tablet.until(`document.querySelector('.payment-form')`);
+  await tablet.click('Revisar pago');
+  await tablet.until(`document.querySelector('.payment-confirmation')`);
+  await tablet.evaluate(`document.querySelector('.payment-confirmation button.primary').click()`);
+  await tablet.until(`document.querySelector('.receipt-dialog')`);
+  await tablet.click('Continuar');
 }
 try {
-  let port;
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    try { port = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]; break; }
-    catch { await delay(100); }
-  }
-  if (!port) throw new Error('Chrome no inició');
-  const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-  socket = new WebSocket(pages.find((page) => page.type === 'page').webSocketDebuggerUrl);
-  await once(socket, 'open');
-  socket.addEventListener('message', ({ data }) => {
-    const message = JSON.parse(data);
-    if (message.method === 'Runtime.exceptionThrown') exceptions.push(message.params.exceptionDetails.text);
-    const handler = pending.get(message.id); if (!handler) return;
-    clearTimeout(handler.timer); pending.delete(message.id);
-    if (message.error) handler.fail(new Error(message.error.message)); else handler.done(message.result);
-  });
-  await call('Runtime.enable'); await call('Page.enable');
-  await call('Page.navigate', { url: origin });
-  await until(`document.querySelectorAll('.area-card').length === 3 && document.querySelector('.demo-nav')`);
-  for (const size of [320, 390, 768, 1280]) await width(size);
-  if (process.env.DEMO_SCREENSHOT) {
-    const screenshot = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
-    await writeFile(process.env.DEMO_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
-  }
-  await evaluate(`localStorage.setItem('pos_auth_token', 'real-session-untouched'); localStorage.setItem('pos_auth_user', '{"id":999}');`);
-  await call('Page.navigate', { url: `${origin}/tablet/` });
-  await until(`document.querySelectorAll('.table-button').length === 8`);
-  assert.equal(await evaluate(`document.querySelector('.session-pill').textContent`), 'Administrador Demo');
-  await evaluate(`window.kitchen = window.open('/kds/', 'ccmm-demo-kitchen'); undefined`);
-  await until(`window.kitchen?.document.querySelectorAll('.order-card').length === 2`);
-  await evaluate(`Array.from(document.querySelectorAll('.table-button')).find(button => button.querySelector('strong').textContent === 'Mesa 1').click()`);
-  await until(`document.querySelector('.topbar h1').textContent === 'Mesa 1'`);
-  assert.equal((await state()).orders.length, 3, 'Seleccionar mesa no crea una cuenta');
-  await evaluate(`document.querySelectorAll('.categories button')[1].click()`);
-  await until(`document.querySelector('.product-card strong')?.textContent === 'Hamburguesa clásica'`);
-  await evaluate(`document.querySelector('.product-card').click()`);
-  await until(`document.querySelector('.modifier-dialog')`);
-  await evaluate(`document.querySelector('.paid-modifier-options button').click()`);
-  await until(`document.querySelector('.paid-modifier-options button.selected')`);
-  await evaluate(`document.querySelector('.modifier-dialog .primary').click()`);
-  await until(`document.querySelector('.cart-item')`);
-  await click('Enviar a cocina');
-  await until(`document.querySelector('.saved-item') && !document.querySelector('.cart-item')`);
-  await until(`window.kitchen.document.querySelectorAll('.order-card').length === 3`);
-  const order = (await state()).orders.find((candidate) => candidate.mesa_id === 1 && candidate.estado === 'abierta');
+  const tablet = await demoBrowser(); browsers.push(tablet);
+  const kitchen = await demoBrowser(); browsers.push(kitchen);
+  await tablet.navigate(origin);
+  await tablet.until(`document.querySelectorAll('.area-card').length === 3 && document.querySelector('.demo-caption')?.textContent.includes('compartida')`);
+  for (const size of [320, 390, 768, 1280]) await width(tablet, size);
+  await tablet.evaluate(`localStorage.setItem('device-probe', 'ipad'); localStorage.setItem('pos_auth_token','production-session')`);
+  await tablet.navigate(`${origin}/tablet/`);
+  await tablet.until(`document.querySelectorAll('.table-button').length === 8`);
+  await kitchen.navigate(`${origin}/kds/`);
+  await kitchen.until(`document.querySelectorAll('.order-card').length === 2`);
+  assert.equal(await kitchen.evaluate(`localStorage.getItem('device-probe')`), null, 'Los perfiles no comparten almacenamiento');
+  await kitchen.evaluate(`localStorage.setItem('pos_auth_token','other-production-session')`);
+  await width(tablet, 768);
+  await width(kitchen, 1280);
+  await addRound(tablet, 1);
+  await kitchen.until(`document.querySelectorAll('.order-card').length === 3`);
+  const order = state().orders.find((candidate) => candidate.mesa_id === 1 && candidate.estado === 'abierta');
   assert.equal(order.items[0].precio_unitario, '53.00');
-  for (const [label, expected] of [['Empezar', 'preparando'], ['Marcar listo', 'listo'], ['Entregar', 'entregado']]) {
-    await evaluate(`Array.from(window.kitchen.document.querySelectorAll('.order-card')).find(card => card.querySelector('h2').textContent === 'Mesa 1').querySelector('.kitchen-item button').click()`);
-    await until(`JSON.parse(localStorage.getItem('ccmm_demo_state_v1')).orders.find(order => order.id === ${order.id}).items[0].estado === '${expected}'`);
-    await until(`document.querySelector('.saved-item .status').textContent === '${expected}'`);
+  for (const expected of ['preparando', 'listo', 'entregado']) {
+    await kitchen.until(`!Array.from(document.querySelectorAll('.order-card')).find(card => card.querySelector('h2').textContent === 'Mesa 1').querySelector('.kitchen-item button').disabled`);
+    await kitchen.evaluate(`Array.from(document.querySelectorAll('.order-card')).find(card => card.querySelector('h2').textContent === 'Mesa 1').querySelector('.kitchen-item button').click()`);
+    await tablet.until(`document.querySelector('.saved-item .status')?.textContent === '${expected}'`);
   }
-  await evaluate(`document.querySelector('.charge-button').click()`);
-  await until(`document.querySelector('.payment-form')`);
-  await click('Revisar pago');
-  await until(`document.querySelector('.payment-confirmation')`);
-  await evaluate(`document.querySelector('.payment-confirmation button.primary').click()`);
-  await until(`document.querySelector('.receipt-dialog')`);
-  await until(`window.kitchen.document.querySelectorAll('.order-card').length === 2`);
-  assert.equal((await state()).orders.find((candidate) => candidate.id === order.id).estado, 'pagada');
-  await click('Continuar');
-  await call('Page.reload'); await until(`document.querySelectorAll('.table-button').length === 8`);
-  assert.equal((await state()).orders.find((candidate) => candidate.id === order.id).estado, 'pagada', 'El cobro simulado persiste al recargar');
-  for (const size of [320, 390, 768, 1280]) await width(size);
-  await call('Page.navigate', { url: `${origin}/admin/` });
-  await until(`document.querySelector('.admin-nav')`);
-  await click('Reportes'); await until(`document.body.textContent.includes('127.00')`);
-  await click('Operación diaria'); await until(`document.querySelector('.operation-order')`);
-  await click('Tickets de cocina'); await until(`document.body.textContent.includes('Tickets simulados')`);
-  await click('Caja por turno'); await until(`document.body.textContent.includes('Efectivo esperado')`);
-  await click('Historial de acciones'); await until(`document.body.textContent.includes('pago_simulado')`);
-  await click('Usuarios'); await until(`document.querySelector('.user-form')`);
-  for (const size of [320, 390, 768, 1280]) await width(size);
-  assert.equal(await evaluate(`localStorage.getItem('pos_auth_token')`), 'real-session-untouched');
-  assert.equal(await evaluate(`(async () => (await navigator.serviceWorker.getRegistrations()).length)()`), 0);
-  // Reiniciar desde la barra también actualiza las otras pestañas.
-  await evaluate(`window.confirm = () => true; document.querySelector('.demo-reset').click()`);
-  await until(`location.pathname === '/' && document.querySelector('.area-card')`);
-  assert.equal((await state()).orders.length, 3);
-  await evaluate(`window.kitchen = window.open('', 'ccmm-demo-kitchen'); undefined`);
-  await until(`window.kitchen.document.querySelectorAll('.order-card').length === 2`);
-  assert.equal(await evaluate(`localStorage.getItem('pos_auth_token')`), 'real-session-untouched');
-  assert.deepEqual(apiCalls.filter((url) => url.startsWith('/api') || url.startsWith('/socket.io')), [], 'No intenta llamar al backend ni a WebSocket');
-  assert.deepEqual(exceptions, []);
-  console.log('Demo: Chrome verificó portada, tablet → cocina en otra pestaña → estados → cobro → reportes, persistencia, caja, usuarios, reinicio y aislamiento. Sin API ni sockets de red. Anchos 320/390/768/1280 px.');
+  await pay(tablet);
+  await kitchen.until(`document.querySelectorAll('.order-card').length === 2`);
+  assert.equal(state().orders.find((candidate) => candidate.id === order.id).estado, 'pagada');
+  await tablet.call('Page.reload');
+  await tablet.until(`document.querySelectorAll('.table-button').length === 8`);
+  assert.equal(state().orders.length, 4, 'La cuenta compartida persiste al recargar');
+  assert.equal(await tablet.evaluate(`localStorage.getItem('ccmm_demo_state_v1')`), null, 'El estado no se guarda en el dispositivo');
+  await kitchen.navigate(`${origin}/admin/`);
+  await kitchen.until(`document.querySelector('.admin-nav')`);
+  await kitchen.click('Reportes');
+  await kitchen.until(`document.body.textContent.includes('127.00')`);
+  // Otra venta desde el iPad actualiza el reporte de la PC sin recargar.
+  await addRound(tablet, 3, false); await pay(tablet);
+  await kitchen.until(`document.body.textContent.includes('175.00')`);
+  await kitchen.click('Operación diaria'); await kitchen.until(`document.querySelector('.operation-order')`);
+  await kitchen.click('Tickets de cocina'); await kitchen.until(`document.body.textContent.includes('Tickets simulados')`);
+  await kitchen.click('Caja por turno'); await kitchen.until(`document.body.textContent.includes('Efectivo esperado')`);
+  await kitchen.click('Historial de acciones'); await kitchen.until(`document.body.textContent.includes('pago_simulado')`);
+  await kitchen.click('Usuarios'); await kitchen.until(`document.querySelector('.user-form')`);
+  for (const size of [320, 390, 768, 1280]) await width(kitchen, size);
+  await tablet.evaluate(`window.confirm = () => true; document.querySelector('.demo-reset').click()`);
+  await tablet.until(`location.pathname === '/' && document.querySelector('.area-card')`);
+  await kitchen.until(`document.querySelector('.product-admin-list') || document.querySelector('.product-form')`);
+  assert.equal(state().orders.length, 3);
+  assert.equal(await tablet.evaluate(`localStorage.getItem('pos_auth_token')`), 'production-session');
+  assert.equal(await kitchen.evaluate(`localStorage.getItem('pos_auth_token')`), 'other-production-session');
+  assert.equal(await tablet.evaluate(`(async () => (await navigator.serviceWorker.getRegistrations()).length)()`), 0);
+  unavailable = true;
+  await tablet.navigate(`${origin}/tablet/`);
+  await tablet.until(`document.querySelector('.access-card')?.textContent.includes('DEMO_DATABASE_URL')`);
+  assert.equal(await tablet.evaluate(`document.querySelector('.table-button') === null`), true, 'Un fallo no abre una demo local separada');
+  unavailable = false;
+  await tablet.click('Volver a intentar'); await tablet.until(`document.querySelectorAll('.table-button').length === 8`);
+  assert.deepEqual(tablet.exceptions, []); assert.deepEqual(kitchen.exceptions, []);
+  assert.ok(requests > 20);
+  console.log('Demo compartida: dos Chrome con perfiles independientes verificaron tablet → cocina → estados → cobro → reportes en vivo, persistencia, reinicio remoto y recuperación. HTTP real; repositorio de prueba en memoria. Anchos 320/390/768/1280 px.');
 } finally {
-  if (socket?.readyState === WebSocket.OPEN) { await call('Browser.close').catch(() => {}); socket.close(); }
-  browser.kill(); await new Promise((done) => server.close(done));
-  // El perfil temporal verificado por mkdtemp pertenece exclusivamente a esta prueba.
-  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  for (const browser of browsers) await browser.close();
+  await new Promise((done) => server.close(done));
 }
