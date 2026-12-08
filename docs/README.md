@@ -1,5 +1,9 @@
 # POS Restaurante
 
+> Rama `demo`: versión interactiva para Vercel con datos ficticios en el navegador.
+> Portada, tablet, cocina y administración; no requiere un backend desplegado.
+> Consulta [cómo publicar y probar la demo](../demo/README.md).
+
 Sistema de punto de venta local para restaurante. Actualmente incluye el
 backend transaccional, la tablet del mesero, el KDS de cocina y el panel de
 administración. El alcance

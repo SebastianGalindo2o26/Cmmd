@@ -1,5 +1,8 @@
 import Alpine from 'alpinejs';
 import { io } from 'socket.io-client';
+import { isDemo, demoApi, createDemoSocket, installDemoUi, sessionKey } from '../shared/demo/client.js';
+
+installDemoUi();
 
 const apiBase = import.meta.env.VITE_API_URL || '/api';
 const currency = new Intl.NumberFormat('es-GT', {
@@ -8,7 +11,8 @@ const currency = new Intl.NumberFormat('es-GT', {
 });
 
 async function api(path, options = {}) {
-  const token = localStorage.getItem('pos_auth_token');
+  if (isDemo) return demoApi(path, options);
+  const token = localStorage.getItem(sessionKey('pos_auth_token'));
   const response = await fetch(`${apiBase}${path}`, {
     ...options,
     headers: {
@@ -58,7 +62,7 @@ Alpine.data('kds', () => ({
   },
 
   async init() {
-    try { this.session = JSON.parse(localStorage.getItem('pos_auth_user') ?? 'null'); } catch { this.session = null; }
+    try { this.session = JSON.parse(localStorage.getItem(sessionKey('pos_auth_user')) ?? 'null'); } catch { this.session = null; }
     this.connectSocket();
     await this.loadOrders();
     this.timer = setInterval(() => { this.now = Date.now(); }, 1_000);
@@ -66,8 +70,8 @@ Alpine.data('kds', () => ({
 
   connectSocket() {
     this.socket?.close();
-    const token = localStorage.getItem('pos_auth_token');
-    this.socket = io(import.meta.env.VITE_SOCKET_URL || window.location.origin, {
+    const token = localStorage.getItem(sessionKey('pos_auth_token'));
+    this.socket = isDemo ? createDemoSocket() : io(import.meta.env.VITE_SOCKET_URL || window.location.origin, {
       query: { tipo: 'kds' },
       auth: token ? { token } : {},
     });
@@ -170,8 +174,8 @@ Alpine.data('kds', () => ({
       if (!['cocina', 'admin'].includes(result.usuario.rol)) {
         throw new Error('Esta cuenta no tiene permisos para usar cocina.');
       }
-      localStorage.setItem('pos_auth_token', result.token);
-      localStorage.setItem('pos_auth_user', JSON.stringify(result.usuario));
+      localStorage.setItem(sessionKey('pos_auth_token'), result.token);
+      localStorage.setItem(sessionKey('pos_auth_user'), JSON.stringify(result.usuario));
       this.session = result.usuario;
       this.loginForm = { usuario: '', password: '' };
       this.loginOpen = false;
@@ -186,8 +190,8 @@ Alpine.data('kds', () => ({
   },
 
   logout() {
-    localStorage.removeItem('pos_auth_token');
-    localStorage.removeItem('pos_auth_user');
+    localStorage.removeItem(sessionKey('pos_auth_token'));
+    localStorage.removeItem(sessionKey('pos_auth_user'));
     this.session = null;
     this.orders = [];
     this.connected = false;

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
+import { isDemo } from '../../shared/demo/client.js';
 
 export function OperationsPanel({ session, money }) {
   const [view, setView] = useState('cuentas');
@@ -100,7 +101,7 @@ export function OperationsPanel({ session, money }) {
       </> : <p>Selecciona una cuenta.</p>}</section>
     </div>}
     {view === 'impresion' && <section className="panel data-panel"><h2>Tickets de cocina</h2>
-      <p>{prints.habilitada ? 'Impresora configurada.' : 'Configura la impresora para activar los envíos.'} “Enviado” indica entrega por red; comprueba el papel en la impresora.</p>
+      <p>{isDemo ? 'Tickets simulados. Puedes recorrer la reimpresión; no se envía nada a una impresora real.' : <>{prints.habilitada ? 'Impresora configurada.' : 'Configura la impresora para activar los envíos.'} “Enviado” indica entrega por red; comprueba el papel en la impresora.</>}</p>
       {prints.tickets.map((job) => <div className="operation-line" key={job.id}>
         <div><strong>Ticket #{job.id} · Mesa {job.ticket.mesa_numero} · Orden #{job.orden_id}</strong><small>{job.status === 'printed' ? 'Enviado' : 'Pendiente'} · {job.attempts} intentos · {date(job.created_at)}{job.copia_de ? ` · COPIA de #${job.copia_de}` : ''}</small>{job.last_error && <small>{job.last_error}</small>}</div>
         <button className="secondary-button" disabled={!prints.habilitada} onClick={() => prepare(job.status === 'printed' ? `Reimprimir COPIA del ticket #${job.id}` : `Reintentar ticket #${job.id}`, `/operacion/impresiones/${job.id}/${job.status === 'printed' ? 'reimprimir' : 'reintentar'}`)}>{job.status === 'printed' ? 'Reimprimir copia' : 'Reintentar'}</button>

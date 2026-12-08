@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api.js';
 import { OperationsPanel } from './OperationsPanel.jsx';
+import { sessionKey } from '../../shared/demo/client.js';
 
 const currency = new Intl.NumberFormat('es-GT', {
   style: 'currency',
@@ -62,7 +63,7 @@ function App() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginForm, setLoginForm] = useState({ usuario: '', password: '' });
   const [session, setSession] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('pos_auth_user') ?? 'null'); } catch { return null; }
+    try { return JSON.parse(localStorage.getItem(sessionKey('pos_auth_user')) ?? 'null'); } catch { return null; }
   });
 
   const visibleProducts = useMemo(() => products.filter((product) => (
@@ -101,8 +102,8 @@ function App() {
     setBusy(true);
     try {
       const result = await api('/auth/login', { method: 'POST', body: JSON.stringify(loginForm) });
-      localStorage.setItem('pos_auth_token', result.token);
-      localStorage.setItem('pos_auth_user', JSON.stringify(result.usuario));
+      localStorage.setItem(sessionKey('pos_auth_token'), result.token);
+      localStorage.setItem(sessionKey('pos_auth_user'), JSON.stringify(result.usuario));
       setSession(result.usuario);
       setLoginOpen(false);
       setLoginForm({ usuario: '', password: '' });
@@ -117,8 +118,8 @@ function App() {
   }
 
   function logout() {
-    localStorage.removeItem('pos_auth_token');
-    localStorage.removeItem('pos_auth_user');
+    localStorage.removeItem(sessionKey('pos_auth_token'));
+    localStorage.removeItem(sessionKey('pos_auth_user'));
     setSession(null);
     setLoginOpen(false);
     showMessage('Sesión cerrada.');

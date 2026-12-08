@@ -1,8 +1,10 @@
 import { getToken } from './auth.js';
+import { isDemo, demoApi } from '../../shared/demo/client.js';
 
 const apiBase = import.meta.env.VITE_API_URL || '/api';
 
 export async function api(path, options = {}) {
+  if (isDemo) return demoApi(path, options);
   const response = await fetch(`${apiBase}${path}`, {
     ...options,
     headers: {

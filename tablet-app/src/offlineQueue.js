@@ -1,7 +1,9 @@
-const DB_NAME = 'pos-restaurante-tablet';
+import { sessionKey } from '../../shared/demo/client.js';
+
+const DB_NAME = sessionKey('pos-restaurante-tablet');
 const STORE_NAME = 'operaciones-pendientes';
 const DB_VERSION = 1;
-const FALLBACK_KEY = 'pos_restaurante_offline_queue';
+const FALLBACK_KEY = sessionKey('pos_restaurante_offline_queue');
 
 function localQueue() {
   try {

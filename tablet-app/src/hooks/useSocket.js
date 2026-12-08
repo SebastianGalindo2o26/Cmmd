@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
+import { isDemo, createDemoSocket } from '../../../shared/demo/client.js';
 
 export function useSocket(handlers, { token, onAuthRequired, enabled = true } = {}) {
   const handlersRef = useRef(handlers);
@@ -14,7 +15,7 @@ export function useSocket(handlers, { token, onAuthRequired, enabled = true } = 
       return;
     }
     const socketUrl = import.meta.env.VITE_SOCKET_URL || window.location.origin;
-    const socket = io(socketUrl, {
+    const socket = isDemo ? createDemoSocket() : io(socketUrl, {
       query: { tipo: 'tablet' },
       auth: token ? { token } : {},
     });

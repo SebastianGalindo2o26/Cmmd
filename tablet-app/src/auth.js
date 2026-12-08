@@ -1,5 +1,7 @@
-const TOKEN_KEY = 'pos_auth_token';
-const USER_KEY = 'pos_auth_user';
+import { sessionKey } from '../../shared/demo/client.js';
+
+const TOKEN_KEY = sessionKey('pos_auth_token');
+const USER_KEY = sessionKey('pos_auth_user');
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY);

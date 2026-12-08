@@ -1,8 +1,11 @@
+import { isDemo, demoApi, sessionKey } from '../../shared/demo/client.js';
+
 const apiBase = import.meta.env.VITE_API_URL || '/api';
 
 export async function api(path, options = {}) {
+  if (isDemo) return demoApi(path, options);
   const isFormData = options.body instanceof FormData;
-  const token = localStorage.getItem('pos_auth_token');
+  const token = localStorage.getItem(sessionKey('pos_auth_token'));
   const response = await fetch(`${apiBase}${path}`, {
     ...options,
     headers: {

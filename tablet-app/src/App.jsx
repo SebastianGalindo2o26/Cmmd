@@ -4,6 +4,7 @@ import { clearSession, getToken, getUser, saveSession } from './auth.js';
 import { PaymentDialog, PaymentReceipt } from './components/PaymentDialog.jsx';
 import { useSocket } from './hooks/useSocket.js';
 import { enqueue, listPending, pendingCount, removePending } from './offlineQueue.js';
+import { sessionKey } from '../../shared/demo/client.js';
 
 const currency = new Intl.NumberFormat('es-GT', {
   style: 'currency',
@@ -52,7 +53,7 @@ function App() {
   const [session, setSession] = useState(getUser);
   const [sessionToken, setSessionToken] = useState(getToken);
   const [userId, setUserId] = useState(() => Number(
-    getUser()?.id || localStorage.getItem('pos_usuario_id') || import.meta.env.VITE_USUARIO_ID || 1,
+    getUser()?.id || localStorage.getItem(sessionKey('pos_usuario_id')) || import.meta.env.VITE_USUARIO_ID || 1,
   ));
   const workspaceAllowed = authMode === 'optional' || (authMode === 'required' && Boolean(session && sessionToken));
 
@@ -354,7 +355,7 @@ function App() {
     const next = Number(value);
     setUserId(next);
     if (Number.isInteger(next) && next > 0) {
-      localStorage.setItem('pos_usuario_id', String(next));
+      localStorage.setItem(sessionKey('pos_usuario_id'), String(next));
     }
   }
 
