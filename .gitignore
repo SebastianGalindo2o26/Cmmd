@@ -1,6 +1,7 @@
 node_modules/
 dist/
 demo-dist/
+artifacts/
 .env
 .env.production
 .env.demo.local

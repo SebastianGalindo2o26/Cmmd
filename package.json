@@ -14,6 +14,7 @@
     "dev:kds": "npm run dev --workspace kds-display",
     "build:frontends": "npm run build --workspace tablet-app && npm run build --workspace kds-display && npm run build --workspace admin-panel",
     "build:demo": "node scripts/build-demo.mjs",
+    "package:demo": "npm run build:demo && node scripts/package-demo.mjs",
     "preview:demo": "node scripts/serve-demo.mjs",
     "test:demo": "node --test demo/test/store.test.mjs demo/test/shared-api.test.mjs",
     "test:demo-ui": "node backend/integration/demo-ui.mjs",

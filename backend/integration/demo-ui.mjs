@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve, join } from 'node:path';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import express from 'express';
 import { demoBrowser } from './demo-browser.mjs';
-import { createDemoHandler } from '../../server/demo-handler.mjs';
-import { createMemoryDemoRepository } from '../../server/demo-repository.mjs';
+const source = process.env.DEMO_PACKAGE_DIR
+  ? pathToFileURL(resolve(process.env.DEMO_PACKAGE_DIR) + '/') : new URL('../../', import.meta.url);
+const { createDemoHandler } = await import(new URL('server/demo-handler.mjs', source));
+const { createMemoryDemoRepository } = await import(new URL('server/demo-repository.mjs', source));
 
 // Dos procesos Chrome y perfiles separados: sin localStorage, cookies o canales
 // compartidos. HTTP y el motor son reales; el repositorio de prueba está en memoria.
@@ -19,7 +22,8 @@ web.all('/api/demo', (req, res) => {
   if (unavailable) return res.status(503).json({ error: 'Configura DEMO_DATABASE_URL para conectar los dispositivos.', code: 'demo_database_missing' });
   return handler(req, res);
 });
-web.use(express.static(fileURLToPath(new URL('../../demo-dist', import.meta.url))));
+web.use(express.static(process.env.DEMO_PACKAGE_DIR
+  ? join(resolve(process.env.DEMO_PACKAGE_DIR), 'public') : fileURLToPath(new URL('../../demo-dist', import.meta.url))));
 const server = createServer(web);
 server.listen(0, '127.0.0.1'); await once(server, 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;

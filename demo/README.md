@@ -8,7 +8,49 @@ deben abrir el mismo despliegue; no necesitan compartir navegador ni red Wi-Fi.
 Esta versión está preparada en el repositorio. No se ha desplegado ni creado
 una base de datos en la cuenta del usuario.
 
+## Subir una carpeta o ZIP a Vercel
+
+Si subes archivos manualmente, genera el paquete autónomo desde la raíz de esta
+rama. Incluye las pantallas ya compiladas, una sola definición de dependencias
+y la función API con todos sus archivos:
+
+```sh
+npm run package:demo
+```
+
+El comando genera **la carpeta completa** `artifacts/ccmm-demo-vercel` y el ZIP
+`artifacts/ccmm-demo-vercel.zip`, listo para subir. El ZIP usa rutas con `/` para
+ser compatible con la extracción en Linux/Vercel.
+
+En el ZIP, `package.json`, `vercel.json`, `api/`, `server/`, `shared/`, `scripts/`
+y `public/` quedan directamente en la raíz. No subir solo `demo/`, `demo-dist/`
+o `public/`, porque no incluyen el conjunto necesario para la API compartida.
+
+Configuración **del paquete autónomo**: preset **Other**, Root Directory vacío
+o raíz, Install Command `npm ci`, Build Command `npm run build:demo`, Output
+Directory **`public`**. Su `vercel.json` ya contiene esos valores. Solo instala
+el cliente PostgreSQL; no necesita Vite, esbuild ni sus scripts de instalación.
+El paso de build valida los archivos y la importación de la función de API.
+
+La variable `DEMO_DATABASE_URL` sigue siendo necesaria en Vercel. No se incluye
+su valor en el ZIP ni se valida una base real durante la generación del paquete.
+
+Si aparece `Missing script: build:demo`, el `package.json` que está usando Vercel
+no es el esperado. Comprueba el directorio raíz y que no se haya subido otra
+versión. En el paquete autónomo el nombre esperado es `ccmm-demo-vercel`.
+[Directorio raíz y compilación en Vercel](https://vercel.com/docs/builds/configure-a-build).
+
+Comprobación del 9 de diciembre de 2026: ZIP extraído fuera del repositorio;
+`npm ci --offline` instaló 14 paquetes, `npm run build:demo` validó frontend y API,
+y Chrome con dos perfiles independientes recorrió el flujo compartido usando
+los archivos extraídos. No se ejecutó un despliegue ni una conexión Neon real.
+El código del generador está en la rama; los archivos generados en `artifacts/`
+no se guardan en Git.
+
 ## Preparación de Vercel (cuando se autorice desplegar)
+
+Los siguientes valores corresponden a la **importación del repositorio completo**;
+esa compilación produce `demo-dist`. El paquete autónomo de arriba usa `public`.
 
 1. Importa `SebastianGalindo2o26/Cmmd`, rama `demo`, raíz del repositorio,
    preset **Other**. Para el dominio principal de ese proyecto, selecciona
