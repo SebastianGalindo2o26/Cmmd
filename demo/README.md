@@ -10,6 +10,9 @@ una base de datos en la cuenta del usuario.
 
 ## Subir una carpeta o ZIP a Vercel
 
+El paquete probado se puede descargar directamente desde
+[downloads/ccmm-demo-vercel.zip](../downloads/ccmm-demo-vercel.zip) en esta rama.
+
 Si subes archivos manualmente, genera el paquete autónomo desde la raíz de esta
 rama. Incluye las pantallas ya compiladas, una sola definición de dependencias
 y la función API con todos sus archivos:
