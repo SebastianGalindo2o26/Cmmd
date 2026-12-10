@@ -21,7 +21,8 @@ leida_at. La notificación no se transmite a todas las tablets. Repetir Listo es
 idempotente: no crea ni emite otra notificación para ese producto. Los productos
 sin enviar, anulados o de cuentas cerradas conservan sus rechazos.
 
-La campanita está en la cabecera de la tablet. Muestra contador y lista de avisos,
+La campanita está arriba a la derecha en la cabecera de la tablet, inmediatamente
+a la izquierda del perfil. Muestra contador y lista de avisos,
 independientemente de la mesa que esté viendo el mesero. Indica recoger el producto
 en cocina. Permite marcarlo como leído o abrir la mesa; si hay un
 carrito sin enviar, conserva la confirmación antes de cambiar de mesa.

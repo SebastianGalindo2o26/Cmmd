@@ -669,14 +669,13 @@ function App() {
 
   return (
     <main className="app-shell">
-      <header className="topbar has-account-menu">
+      <header className="topbar has-account-menu has-notification-controls">
         <div>
           <p className="eyebrow">POS · MESERO</p>
           <h1>{order ? `Mesa ${order.mesa_numero}` : 'Selecciona una mesa'}</h1>
           <p className="topbar-subtitle">Toca un producto para agregarlo a la ronda actual</p>
         </div>
         <div className="topbar-actions">
-          <KitchenNotifications key={userId} userId={userId} token={sessionToken} refreshKey={kitchenNotificationRevision} onError={handleError} onOpenTable={openKitchenNotification} />
           <span className={`connection ${connected && online ? 'online' : 'offline'}`}>
             {online ? (connected ? 'En línea' : 'Reconectando') : 'Sin conexión'}
           </span>
@@ -691,9 +690,12 @@ function App() {
               </button>
           )}
         </div>
-        <AccountMenu user={session} disabled={busy} onLogout={logout} onLogin={() => { setLoginError(null); setLoginOpen(true); }}>
-          {!session && <label className="account-field">Operador (ID)<input type="number" min="1" value={Number.isNaN(userId) ? '' : userId} onChange={(event) => saveUserId(event.target.value)} disabled={Boolean(order || busy)} /></label>}
-        </AccountMenu>
+        <div className="tablet-header-controls">
+          <KitchenNotifications key={userId} userId={userId} token={sessionToken} refreshKey={kitchenNotificationRevision} onError={handleError} onOpenTable={openKitchenNotification} />
+          <AccountMenu user={session} disabled={busy} onLogout={logout} onLogin={() => { setLoginError(null); setLoginOpen(true); }}>
+            {!session && <label className="account-field">Operador (ID)<input type="number" min="1" value={Number.isNaN(userId) ? '' : userId} onChange={(event) => saveUserId(event.target.value)} disabled={Boolean(order || busy)} /></label>}
+          </AccountMenu>
+        </div>
       </header>
 
       {message && (

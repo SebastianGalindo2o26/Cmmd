@@ -127,6 +127,7 @@ try {
     assert.equal(await sender.evaluate(`document.documentElement.scrollWidth <= innerWidth`), true, `Ancho ${width}`);
     assert.equal(await sender.evaluate(`(() => { const rect = document.querySelector('.notification-panel').getBoundingClientRect(); return rect.left >= 0 && rect.right <= innerWidth; })()`), true, `Campanita dentro de pantalla a ${width}`);
     assert.equal(await sender.evaluate(`(() => { const rect = document.querySelector('.account-trigger').getBoundingClientRect(); const header = document.querySelector('.topbar').getBoundingClientRect(); return header.right - rect.right <= 32 && rect.top - header.top <= 24; })()`), true, 'Perfil arriba a la derecha');
+    assert.equal(await sender.evaluate(`(() => { const profile = document.querySelector('.account-trigger').getBoundingClientRect(); const bell = document.querySelector('.notification-bell').getBoundingClientRect(); const gap = profile.left - bell.right; return gap >= 0 && gap <= 16 && Math.abs(profile.top - bell.top) <= 1; })()`), true, `Campana junto al perfil a su izquierda a ${width}`);
   }
   await sender.click('Ver mesa');
   await sender.until(`document.querySelector('.topbar h1')?.textContent === 'Mesa 1' && !document.querySelector('.notification-count')`);

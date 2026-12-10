@@ -29,6 +29,10 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .topbar-subtitle { margin: 5px 0 0; color: #c8d2cb; font-size: .78rem; }
 .eyebrow { margin: 0; color: #c28a47; font-size: .72rem; font-weight: 800; letter-spacing: .14em; }
 .topbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 12px; }
+.topbar.has-account-menu.has-notification-controls { padding-right: 148px; }
+.tablet-header-controls { position: absolute; top: 18px; right: 18px; z-index: 45; display: flex; align-items: center; gap: 10px; }
+.topbar .tablet-header-controls .operator-account { position: relative; top: auto; right: auto; }
+.tablet-header-controls .kitchen-notifications { position: static; }
 .user-field { display: flex; align-items: center; gap: 8px; font-size: .8rem; color: #d6ddd8; }
 .user-field input { width: 68px; border: 1px solid #526158; border-radius: 10px; padding: 9px; color: #fff; background: #26342c; }
 .connection { padding: 9px 12px; border-radius: 999px; font-size: .78rem; font-weight: 700; }
@@ -190,9 +194,9 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 }
 
 @media (max-width: 650px) {
-  .topbar-actions { position: relative; }
-  .kitchen-notifications { position: static; }
-  .notification-panel { width: 100%; right: 0; }
+  .topbar.has-account-menu.has-notification-controls { padding-right: 16px; }
+  .topbar.has-account-menu.has-notification-controls > div:first-child { padding-right: 124px; }
+  .tablet-header-controls { top: 16px; right: 16px; }
   .access-screen { padding: 16px; align-content: start; }
   .access-card { margin-top: 6vh; padding: 24px; }
   .app-shell { padding: 8px; overflow-x: clip; }
