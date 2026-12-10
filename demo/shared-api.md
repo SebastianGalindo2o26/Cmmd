@@ -39,3 +39,30 @@ el estado de cocina, pagos ficticios, catálogo, caja y reportes se comparten.
 No hay autorización real: es una demo pública con datos ficticios. No introducir
 ventas ni datos de clientes reales. No hay fallback a localStorage si falla la
 conexión: la pantalla muestra el error para evitar pruebas con datos separados.
+
+## Cocina, avisos y perfiles
+
+El cuerpo de transporte admite `usuario_id` opcional, entero positivo: representa
+el perfil ficticio elegido en ese dispositivo. `/auth/me` conserva ese usuario;
+no es una credencial ni una barrera de seguridad de una demo pública.
+
+- `POST /ordenes/:id/enviar-cocina` guarda `enviado_por` en los productos de esa
+  ronda. Prevalece el usuario del transporte; sin él acepta `body.usuario_id` o
+  el propietario de la orden para clientes anteriores. Debe estar activo y ser
+  mesero, cajero o administrador.
+- `PATCH /ordenes/:id/items/:itemId/estado { estado: "listo" }` permite pasar
+  directamente de pendiente a listo y crea un aviso persistente para ese remitente.
+  Repetir Listo no duplica el aviso ni los eventos. Los estados anteriores siguen
+  siendo compatibles; los productos anulados, sin enviar o cerrados se rechazan.
+- `GET /notificaciones?usuario_id=:id` devuelve `{ notificaciones, no_leidas }`,
+  hasta 100 avisos propios de productos listos en cuentas abiertas. El perfil del
+  transporte prevalece sobre el query. Resuelve la mesa actual tras mover o unir.
+- `PATCH /notificaciones/:id/leida?usuario_id=:id` permite leer solo avisos del
+  perfil seleccionado; conserva la primera fecha y devuelve 404 para avisos ajenos.
+- Los eventos `notificacion_cocina` y `notificacion_leida` incluyen `usuario_id`.
+  El cliente filtra por perfil. En otros dispositivos la consulta de revisión
+  actualiza la campana aproximadamente cada dos segundos, sin WebSocket.
+
+Los datos guardados antes de esta actualización incorporan los remitentes y avisos
+de productos listos sin reiniciar cuentas. Tablet, Administración y KDS usan la
+misma burbuja de perfil que main; en tablet la campana está a su izquierda.

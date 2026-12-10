@@ -7,6 +7,7 @@ import { findIdempotentResponse, readIdempotencyKey, saveIdempotentResponse } fr
 import { HttpError, notFound, parseId, validate } from '../http.js';
 import { createOrder, fetchOrder } from '../services/orders.js';
 import { audit, lockOperations } from '../services/operations.js';
+import { operatorId } from '../services/operator.js';
 
 export const ordenesRouter = Router();
 
@@ -47,6 +48,8 @@ const paymentSchema = z.object({
 const itemStateSchema = z.object({
   estado: z.enum(['preparando', 'listo', 'entregado']),
 }).strict();
+
+const sendRoundSchema = z.object({ usuario_id: z.number().int().positive().optional() }).strict();
 
 const dateSchema = z.string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'La fecha debe tener formato YYYY-MM-DD')
@@ -283,6 +286,7 @@ ordenesRouter.post('/:id/items', requireRoleIfEnabled('mesero', 'cajero', 'admin
 
 ordenesRouter.post('/:id/enviar-cocina', requireRoleIfEnabled('mesero', 'cajero', 'admin'), async (req, res) => {
   const orderId = parseId(req.params.id, 'orden_id');
+  const data = validate(sendRoundSchema, req.body ?? {});
   const idempotencyKey = readIdempotencyKey(req);
   const endpoint = `POST /api/ordenes/${orderId}/enviar-cocina`;
 
@@ -291,7 +295,7 @@ ordenesRouter.post('/:id/enviar-cocina', requireRoleIfEnabled('mesero', 'cajero'
     if (cached) return { body: cached, replayed: true };
 
     const orderResult = await client.query(
-      `SELECT o.id, o.mesa_id, m.numero AS mesa_numero, o.estado, o.total,
+      `SELECT o.id, o.mesa_id, o.usuario_id, m.numero AS mesa_numero, o.estado, o.total,
               o.fecha_apertura
        FROM ordenes o
        JOIN mesas m ON m.id = o.mesa_id
@@ -303,6 +307,10 @@ ordenesRouter.post('/:id/enviar-cocina', requireRoleIfEnabled('mesero', 'cajero'
     if (!order) throw notFound('Orden');
     ensureOpen(order);
 
+    const senderId = operatorId(req, data.usuario_id ?? order.usuario_id);
+    const sender = await client.query("SELECT id FROM usuarios WHERE id = $1 AND activo = true AND rol IN ('mesero', 'cajero', 'admin')", [senderId]);
+    if (!sender.rows[0]) throw notFound('Usuario activo para enviar a cocina');
+
     const previousResult = await client.query(
       `SELECT EXISTS (
          SELECT 1 FROM items_orden
@@ -313,10 +321,10 @@ ordenesRouter.post('/:id/enviar-cocina', requireRoleIfEnabled('mesero', 'cajero'
 
     const updatedResult = await client.query(
       `UPDATE items_orden
-       SET enviado_cocina_at = now()
+       SET enviado_cocina_at = now(), enviado_por = $2
        WHERE orden_id = $1 AND enviado_cocina_at IS NULL AND anulado_at IS NULL
        RETURNING id`,
-      [orderId],
+      [orderId, senderId],
     );
     if (updatedResult.rowCount === 0) {
       throw new HttpError(409, 'La orden no tiene ítems nuevos para enviar a cocina');
@@ -378,17 +386,20 @@ ordenesRouter.patch('/:id/items/:itemId/estado', requireRoleIfEnabled('cocina', 
 
   const item = await withTransaction(async (client) => {
     const orderResult = await client.query(
-      'SELECT id, estado FROM ordenes WHERE id = $1 FOR UPDATE',
+      `SELECT o.id, o.estado, o.mesa_id, o.usuario_id, m.numero AS mesa_numero
+       FROM ordenes o JOIN mesas m ON m.id = o.mesa_id WHERE o.id = $1 FOR UPDATE OF o`,
       [orderId],
     );
     if (!orderResult.rows[0]) throw notFound('Orden');
     ensureOpen(orderResult.rows[0]);
 
     const result = await client.query(
-      `SELECT i.id, i.orden_id, i.estado, i.enviado_cocina_at
+      `SELECT i.id, i.orden_id, i.estado, i.enviado_cocina_at, i.enviado_por, i.cantidad,
+              p.nombre AS producto_nombre
        FROM items_orden i
+       JOIN productos p ON p.id = i.producto_id
        WHERE i.id = $1 AND i.orden_id = $2 AND i.anulado_at IS NULL
-       FOR UPDATE`,
+       FOR UPDATE OF i`,
       [itemId, orderId],
     );
     const current = result.rows[0];
@@ -404,7 +415,7 @@ ordenesRouter.patch('/:id/items/:itemId/estado', requireRoleIfEnabled('cocina', 
       preparando: 'listo',
       listo: 'entregado',
     }[current.estado];
-    if (data.estado !== nextState) {
+    if (data.estado !== nextState && !(current.estado === 'pendiente' && data.estado === 'listo')) {
       throw new HttpError(409, `El ítem debe pasar de ${current.estado} a ${nextState ?? 'ningún otro estado'}`);
     }
 
@@ -413,7 +424,18 @@ ordenesRouter.patch('/:id/items/:itemId/estado', requireRoleIfEnabled('cocina', 
        RETURNING id, orden_id, estado, enviado_cocina_at`,
       [data.estado, itemId],
     );
-    return { item: updateResult.rows[0], changed: true };
+    let notification;
+    if (data.estado === 'listo') {
+      const order = orderResult.rows[0];
+      const { rows } = await client.query(
+        `INSERT INTO notificaciones_cocina (usuario_id, orden_id, item_id)
+         VALUES ($1, $2, $3) ON CONFLICT (item_id) DO NOTHING
+         RETURNING id, usuario_id, orden_id, item_id, creado_at, leida_at`,
+        [current.enviado_por ?? order.usuario_id, orderId, itemId],
+      );
+      if (rows[0]) notification = { ...rows[0], mesa_id: order.mesa_id, mesa_numero: order.mesa_numero, producto_nombre: current.producto_nombre, cantidad: current.cantidad };
+    }
+    return { item: updateResult.rows[0], changed: true, notification };
   });
 
   const payload = {
@@ -424,6 +446,8 @@ ordenesRouter.patch('/:id/items/:itemId/estado', requireRoleIfEnabled('cocina', 
   };
   if (item.changed) {
     emitTo(req.app.get('io'), 'tablet', 'item_estado_cambiado', payload);
+    emitTo(req.app.get('io'), 'kds', 'item_estado_cambiado', payload);
+    if (item.notification) emitTo(req.app.get('io'), `usuario:${item.notification.usuario_id}`, 'notificacion_cocina', item.notification);
   }
   res.json(payload);
 });

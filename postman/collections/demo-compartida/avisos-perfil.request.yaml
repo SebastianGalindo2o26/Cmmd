@@ -1,0 +1,19 @@
+$kind: http-request
+method: POST
+url: '{{base_url}}/api/demo'
+order: 2500
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"path":"/notificaciones?usuario_id=1","method":"GET","usuario_id":2}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Campana disponible en la demo', () => pm.response.to.have.status(200));
+      pm.test('Avisos solo del perfil elegido', () => {
+        const result = pm.response.json().result;
+        pm.expect(result.no_leidas).to.be.a('number');
+        pm.expect(result.notificaciones).to.be.an('array');
+        result.notificaciones.forEach(n => pm.expect(n.usuario_id).to.eql(2));
+      });

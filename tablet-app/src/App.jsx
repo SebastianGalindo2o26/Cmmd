@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from './api.js';
 import { clearSession, getToken, getUser, saveSession } from './auth.js';
 import { PaymentDialog, PaymentReceipt } from './components/PaymentDialog.jsx';
+import { KitchenNotifications } from './components/KitchenNotifications.jsx';
+import { AccountMenu } from '../../shared/AccountMenu.jsx';
 import { useSocket } from './hooks/useSocket.js';
 import { enqueue, listPending, pendingCount, removePending } from './offlineQueue.js';
 import { isDemo, sessionKey } from '../../shared/demo/client.js';
@@ -45,6 +47,7 @@ function App() {
   const [message, setMessage] = useState(null);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [receipt, setReceipt] = useState(null);
+  const [kitchenNotificationRevision, setKitchenNotificationRevision] = useState(0);
   const [loginOpen, setLoginOpen] = useState(false);
   const [authMode, setAuthMode] = useState('checking');
   const [loginError, setLoginError] = useState(null);
@@ -179,10 +182,12 @@ function App() {
 
   const connected = useSocket({
     demo_actualizada: () => {
+      setKitchenNotificationRevision((revision) => revision + 1);
       loadInitial();
       if (order?.id) loadOrder(order.id).catch(handleError);
     },
     operacion_actualizada: async (payload) => {
+      setKitchenNotificationRevision((revision) => revision + 1);
       try {
         await loadTables();
         if (order?.id && payload.orden_ids.includes(order.id)) {
@@ -198,6 +203,7 @@ function App() {
       } catch (error) { handleError(error); }
     },
     conexion_lista: () => {
+      setKitchenNotificationRevision((revision) => revision + 1);
       loadTables().catch(handleError);
       if (order?.id) loadOrder(order.id).catch(handleError);
     },
@@ -223,6 +229,7 @@ function App() {
       if (order?.id === payload.orden_id) loadOrder(payload.orden_id).catch(handleError);
     },
     orden_cerrada: (payload) => {
+      setKitchenNotificationRevision((revision) => revision + 1);
       if (order?.id === payload.id) {
         setReceipt({ ...payload, mesa_numero: order.mesa_numero });
         setPaymentOpen(false);
@@ -232,8 +239,14 @@ function App() {
       }
       loadTables().catch(handleError);
     },
+    notificacion_cocina: (notification) => {
+      setKitchenNotificationRevision((revision) => revision + 1);
+      showMessage(`Mesa ${notification.mesa_numero}: ${notification.cantidad} × ${notification.producto_nombre} listo. Recoge en cocina.`, 'success');
+    },
+    notificacion_leida: () => setKitchenNotificationRevision((revision) => revision + 1),
   }, {
     token: sessionToken,
+    userId,
     enabled: workspaceAllowed,
     onAuthRequired: () => handleError({ status: 401 }),
   });
@@ -382,12 +395,29 @@ function App() {
       setCart([]);
       setPaymentOpen(false);
       await loadTables();
+      return selected;
     } catch (error) {
       handleError(error);
       await loadTables().catch(() => {});
     } finally {
       setBusy(false);
     }
+  }
+
+  async function openKitchenNotification(notification) {
+    if (busy) return false;
+    if (order?.id === notification.orden_id) return true;
+    try {
+      const latest = await api('/mesas');
+      setTables(latest);
+      const table = latest.find((candidate) => candidate.orden_abierta_id === notification.orden_id);
+      if (!table) {
+        setKitchenNotificationRevision((revision) => revision + 1);
+        showMessage('La cuenta ya se cerró o cambió. Revisa los avisos de cocina.', 'info');
+        return false;
+      }
+      return Boolean(await selectTable(table));
+    } catch (error) { handleError(error); return false; }
   }
 
   async function releaseEmptyTable() {
@@ -516,7 +546,7 @@ function App() {
       orderId,
       path: `/ordenes/${orderId}/enviar-cocina`,
       method: 'POST',
-      body: null,
+      body: { usuario_id: userId },
       key: operationKey(),
     };
     try {
@@ -530,6 +560,7 @@ function App() {
       }
       const sent = await api(sendOperation.path, {
         method: 'POST',
+        body: JSON.stringify(sendOperation.body),
         headers: { 'Idempotency-Key': sendOperation.key },
       });
       await loadOrder(orderId);
@@ -644,31 +675,16 @@ function App() {
 
   return (
     <main className="app-shell">
-      <header className="topbar">
+      <header className="topbar has-account-menu has-notification-controls">
         <div>
           <p className="eyebrow">POS · MESERO</p>
           <h1>{order ? `Mesa ${order.mesa_numero}` : 'Selecciona una mesa'}</h1>
           <p className="topbar-subtitle">Toca un producto para agregarlo a la ronda actual</p>
         </div>
         <div className="topbar-actions">
-          {!session && <label className="user-field">
-            Operador (ID)
-            <input
-              type="number"
-              min="1"
-              value={Number.isNaN(userId) ? '' : userId}
-              onChange={(event) => saveUserId(event.target.value)}
-              disabled={Boolean(order || session)}
-            />
-          </label>}
           <span className={`connection ${connected && online ? 'online' : 'offline'}`}>
             {online ? (connected ? 'En línea' : 'Reconectando') : 'Sin conexión'}
           </span>
-          {session && <span className="session-pill">{session.nombre}</span>}
-          {!session && <span className="session-pill">Modo sin sesión</span>}
-          {session
-            ? <button className="secondary" disabled={busy} onClick={logout}>Cerrar sesión</button>
-            : <button className="secondary" disabled={busy} onClick={() => { setLoginError(null); setLoginOpen(true); }}>Iniciar sesión</button>}
           {(pendingSync > 0 || syncing) && <span className="sync-status">{syncing ? 'Sincronizando…' : `${pendingSync} pendiente${pendingSync === 1 ? '' : 's'}`}</span>}
           {order && (
               <button
@@ -679,6 +695,12 @@ function App() {
                 Cambiar mesa
               </button>
           )}
+        </div>
+        <div className="tablet-header-controls">
+          <KitchenNotifications key={userId} userId={userId} token={sessionToken} refreshKey={kitchenNotificationRevision} onError={handleError} onOpenTable={openKitchenNotification} />
+          <AccountMenu user={session} disabled={busy} onLogout={logout} onLogin={() => { setLoginError(null); setLoginOpen(true); }}>
+            {!session && <label className="account-field">Operador (ID)<input type="number" min="1" value={Number.isNaN(userId) ? '' : userId} onChange={(event) => saveUserId(event.target.value)} disabled={Boolean(order || busy)} /></label>}
+          </AccountMenu>
         </div>
       </header>
 

@@ -5,8 +5,8 @@ import { join, resolve } from 'node:path';
 import { once } from 'node:events';
 
 const delay = (ms) => new Promise((done) => setTimeout(done, ms));
-export async function demoBrowser() {
-  const profile = await mkdtemp(join(tmpdir(), 'ccmm-shared-demo-'));
+export async function launchBrowser() {
+  const profile = await mkdtemp(join(tmpdir(), 'ccmm-kitchen-notifications-'));
   const browser = spawn(process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe',
     ['--headless=new', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
     { windowsHide: true, stdio: 'ignore' });
@@ -36,7 +36,7 @@ export async function demoBrowser() {
     browser.kill();
     const target = resolve(profile);
     if (!target.startsWith(resolve(tmpdir()) + '\\') && !target.startsWith(resolve(tmpdir()) + '/')) throw new Error('Perfil temporal fuera de la carpeta esperada');
-    if (!target.includes('ccmm-shared-demo-')) throw new Error('Perfil temporal inesperado');
+    if (!target.includes('ccmm-kitchen-notifications-')) throw new Error('Perfil temporal inesperado');
     await rm(target, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
   try {

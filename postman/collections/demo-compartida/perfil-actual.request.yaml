@@ -1,0 +1,14 @@
+$kind: http-request
+method: POST
+url: '{{base_url}}/api/demo'
+order: 2600
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"path":"/auth/me","method":"GET","usuario_id":2}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Perfil disponible', () => pm.response.to.have.status(200));
+      pm.test('Conserva el mesero al recargar', () => pm.expect(pm.response.json().result.usuario.id).to.eql(2));

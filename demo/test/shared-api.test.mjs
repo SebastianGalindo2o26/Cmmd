@@ -52,11 +52,25 @@ test('API compartida: peticiones de dispositivos independientes conservan los ca
       assert.equal(detail.items.length, 2); assert.equal(detail.total, '36.00');
     });
     await t.test('cocina en otro dispositivo y pagos concurrentes sin duplicación', async () => {
-      assert.equal((await api(`/ordenes/${order.id}/enviar-cocina`, {})).status, 200);
+      assert.equal((await api(`/ordenes/${order.id}/enviar-cocina`, { usuario_id: 2 }, { usuario_id: 5 })).status, 200);
       const kitchen = (await api('/ordenes/cocina/activas', undefined, {}, second.url)).data.result;
       assert.equal(kitchen.find((o) => o.id === order.id).items.length, 2);
       const item = kitchen.find((o) => o.id === order.id).items[0];
-      assert.equal((await api(`/ordenes/${order.id}/items/${item.id}/estado`, { estado: 'preparando' }, { method: 'PATCH' }, second.url)).status, 200);
+      assert.equal(item.enviado_por, 5);
+      const ready = await api(`/ordenes/${order.id}/items/${item.id}/estado`, { estado: 'listo' }, { method: 'PATCH' }, second.url);
+      assert.equal(ready.status, 200);
+      assert.equal(ready.data.events.find(({ event }) => event === 'notificacion_cocina').payload.usuario_id, 5);
+      const repeated = await api(`/ordenes/${order.id}/items/${item.id}/estado`, { estado: 'listo' }, { method: 'PATCH' }, second.url);
+      assert.deepEqual(repeated.data.events, []);
+      const notices = (await api('/notificaciones?usuario_id=2', undefined, { usuario_id: 5 })).data.result;
+      assert.equal(notices.no_leidas, 1);
+      assert.equal(notices.notificaciones[0].item_id, item.id);
+      const id = notices.notificaciones[0].id;
+      assert.equal((await api(`/notificaciones/${id}/leida`, {}, { method: 'PATCH', usuario_id: 2 })).status, 404);
+      const read = await api(`/notificaciones/${id}/leida`, {}, { method: 'PATCH', usuario_id: 5 });
+      assert.equal(read.status, 200);
+      assert.equal((await api('/notificaciones', undefined, { usuario_id: 5 }, second.url)).data.result.no_leidas, 0);
+      assert.equal((await api('/auth/me', undefined, { usuario_id: 5 }, second.url)).data.result.usuario.id, 5);
       const key = randomUUID();
       const payment = { metodo: 'efectivo', monto: '36.00' };
       const results = await Promise.all([api(`/ordenes/${order.id}/pagos`, payment, { idempotencyKey: key }), api(`/ordenes/${order.id}/pagos`, payment, { idempotencyKey: key }, second.url)]);
@@ -82,6 +96,7 @@ test('API compartida: peticiones de dispositivos independientes conservan los ca
       assert.equal((await api('/mesas', undefined, { method: 'CONNECT' })).status, 400);
       assert.equal((await api('/mesas/1/abrir', { usuario_id: 2 }, { generation: null })).status, 400);
       assert.equal((await api('/mesas', undefined, { reset: 'true' })).status, 400);
+      assert.equal((await api('/notificaciones', undefined, { usuario_id: -1 })).status, 400);
       const big = await fetch(first.url, { method: 'POST', body: JSON.stringify({ filler: 'x'.repeat(33000) }) });
       assert.equal(big.status, 413);
       const invalid = await fetch(first.url, { method: 'POST', body: '{' }); assert.equal(invalid.status, 400);

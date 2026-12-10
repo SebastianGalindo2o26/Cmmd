@@ -3,5 +3,6 @@ localResources:
     - ../docs/postman/POS-Restaurante.postman_collection.json
     - ../postman/collections/operacion
     - ../postman/collections/demo-compartida
+    - ../postman/collections/cocina-lista
 workspace:
   id: ''

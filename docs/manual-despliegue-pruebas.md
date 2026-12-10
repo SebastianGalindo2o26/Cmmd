@@ -139,8 +139,12 @@ pueden bloquear la comunicación entre dispositivos (AP/client isolation).
    nota personalizada.
 5. Pulsa **Agregar** y luego **Enviar a cocina**.
 6. En el KDS debe aparecer la comanda sin recargar.
-7. Avanza el producto por `Preparando`, `Listo` y `Entregado`.
-8. La tablet debe mostrar los cambios de estado en tiempo real.
+7. Pulsa **Listo** en el producto de cocina; no hace falta recorrer otros estados.
+8. En la tablet del mesero que envió esa ronda debe aparecer el aviso y subir el
+   contador de la campanita. Comprueba que otro mesero no recibe ese aviso.
+9. Abre la campanita y pulsa **Ver mesa** o **Marcar leído**. El aviso indica
+   recoger en cocina. El usuario y **Cerrar sesión** están en la
+   burbuja de perfil, arriba a la derecha.
 
 ### Cobro
 

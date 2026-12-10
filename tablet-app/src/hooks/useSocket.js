@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { isDemo, createDemoSocket } from '../../../shared/demo/client.js';
 
-export function useSocket(handlers, { token, onAuthRequired, enabled = true } = {}) {
+export function useSocket(handlers, { token, userId, onAuthRequired, enabled = true } = {}) {
   const handlersRef = useRef(handlers);
   const authRequiredRef = useRef(onAuthRequired);
   const [connected, setConnected] = useState(false);
@@ -15,9 +15,9 @@ export function useSocket(handlers, { token, onAuthRequired, enabled = true } = 
       return;
     }
     const socketUrl = import.meta.env.VITE_SOCKET_URL || window.location.origin;
-    const socket = isDemo ? createDemoSocket() : io(socketUrl, {
+    const socket = isDemo ? createDemoSocket({ userId }) : io(socketUrl, {
       query: { tipo: 'tablet' },
-      auth: token ? { token } : {},
+      auth: token ? { token } : { usuario_id: userId },
     });
 
     socket.on('connect', () => setConnected(true));
@@ -37,12 +37,14 @@ export function useSocket(handlers, { token, onAuthRequired, enabled = true } = 
       'orden_cerrada',
       'operacion_actualizada',
       'demo_actualizada',
+      'notificacion_cocina',
+      'notificacion_leida',
     ]) {
       socket.on(event, (payload) => handlersRef.current[event]?.(payload));
     }
 
     return () => socket.close();
-  }, [token, enabled]);
+  }, [token, userId, enabled]);
 
   return connected;
 }

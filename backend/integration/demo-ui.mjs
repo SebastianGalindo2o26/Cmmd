@@ -4,13 +4,13 @@ import { resolve, join } from 'node:path';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import express from 'express';
-import { demoBrowser } from './demo-browser.mjs';
+import { launchBrowser as demoBrowser } from './browser-session.mjs';
 const source = process.env.DEMO_PACKAGE_DIR
   ? pathToFileURL(resolve(process.env.DEMO_PACKAGE_DIR) + '/') : new URL('../../', import.meta.url);
 const { createDemoHandler } = await import(new URL('server/demo-handler.mjs', source));
 const { createMemoryDemoRepository } = await import(new URL('server/demo-repository.mjs', source));
 
-// Dos procesos Chrome y perfiles separados: sin localStorage, cookies o canales
+// Tres procesos Chrome y perfiles separados: sin localStorage, cookies o canales
 // compartidos. HTTP y el motor son reales; el repositorio de prueba está en memoria.
 const repository = createMemoryDemoRepository();
 const handler = createDemoHandler({ repository });
@@ -61,27 +61,54 @@ async function pay(tablet) {
 try {
   const tablet = await demoBrowser(); browsers.push(tablet);
   const kitchen = await demoBrowser(); browsers.push(kitchen);
+  const owner = await demoBrowser(); browsers.push(owner);
   await tablet.navigate(origin);
   await tablet.until(`document.querySelectorAll('.area-card').length === 3 && document.querySelector('.demo-caption')?.textContent.includes('compartida')`);
   for (const size of [320, 390, 768, 1280]) await width(tablet, size);
   await tablet.evaluate(`localStorage.setItem('device-probe', 'ipad'); localStorage.setItem('pos_auth_token','production-session')`);
+  await tablet.evaluate(`localStorage.setItem('ccmm_demo_pos_auth_user', JSON.stringify({ id: 5, nombre: 'Segundo Mesero Demo', usuario: 'mesero2_demo', rol: 'mesero', activo: true }))`);
   await tablet.navigate(`${origin}/tablet/`);
   await tablet.until(`document.querySelectorAll('.table-button').length === 8`);
+  await tablet.evaluate(`document.querySelector('.account-trigger').click()`);
+  await tablet.until(`document.querySelector('.account-summary strong')?.textContent === 'Segundo Mesero Demo'`);
+  await tablet.evaluate(`document.querySelector('.account-trigger').click()`);
+  await owner.navigate(`${origin}/tablet/`);
+  await owner.until(`document.querySelectorAll('.table-button').length === 8`);
   await kitchen.navigate(`${origin}/kds/`);
   await kitchen.until(`document.querySelectorAll('.order-card').length === 2`);
   assert.equal(await kitchen.evaluate(`localStorage.getItem('device-probe')`), null, 'Los perfiles no comparten almacenamiento');
   await kitchen.evaluate(`localStorage.setItem('pos_auth_token','other-production-session')`);
   await width(tablet, 768);
   await width(kitchen, 1280);
+  // La cuenta la abre otro operador; el aviso debe seguir al remitente de la ronda.
+  const metadata = await (await fetch(`${origin}/api/demo`)).json();
+  const opened = await fetch(`${origin}/api/demo`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: '/mesas/1/abrir', method: 'POST', body: { usuario_id: 1 }, usuario_id: 1, generation: metadata.generation, idempotencyKey: 'owner-opens-table' }) });
+  assert.equal(opened.status, 200);
   await addRound(tablet, 1);
   await kitchen.until(`document.querySelectorAll('.order-card').length === 3`);
   const order = state().orders.find((candidate) => candidate.mesa_id === 1 && candidate.estado === 'abierta');
   assert.equal(order.items[0].precio_unitario, '53.00');
-  for (const expected of ['preparando', 'listo', 'entregado']) {
-    await kitchen.until(`!Array.from(document.querySelectorAll('.order-card')).find(card => card.querySelector('h2').textContent === 'Mesa 1').querySelector('.kitchen-item button').disabled`);
-    await kitchen.evaluate(`Array.from(document.querySelectorAll('.order-card')).find(card => card.querySelector('h2').textContent === 'Mesa 1').querySelector('.kitchen-item button').click()`);
-    await tablet.until(`document.querySelector('.saved-item .status')?.textContent === '${expected}'`);
+  assert.equal(order.usuario_id, 1);
+  assert.equal(order.items[0].enviado_por, 5);
+  assert.equal(await kitchen.evaluate(`Array.from(document.querySelectorAll('.order-card')).find(card => card.querySelector('h2').textContent === 'Mesa 1').querySelector('.kitchen-item button').textContent.trim()`), 'Listo');
+  await kitchen.evaluate(`Array.from(document.querySelectorAll('.order-card')).find(card => card.querySelector('h2').textContent === 'Mesa 1').querySelector('.kitchen-item button').click()`);
+  await tablet.until(`document.querySelector('.saved-item .status')?.textContent === 'listo' && document.querySelector('.notification-count')?.textContent === '1'`);
+  assert.equal(await owner.evaluate(`document.querySelector('.notification-count') === null`), true, 'El propietario no recibe la ronda enviada por otro mesero');
+  await tablet.call('Page.reload');
+  await tablet.until(`document.querySelector('.notification-count')?.textContent === '1'`);
+  await tablet.evaluate(`document.querySelector('.notification-bell').click()`);
+  await tablet.until(`document.querySelector('.kitchen-notification')?.textContent.includes('Listo para recoger en cocina')`);
+  for (const size of [320, 390, 768, 1280]) {
+    await width(tablet, size);
+    assert.equal(await tablet.evaluate(`(() => { const panel = document.querySelector('.notification-panel').getBoundingClientRect(); const profile = document.querySelector('.account-trigger').getBoundingClientRect(); const bell = document.querySelector('.notification-bell').getBoundingClientRect(); const header = document.querySelector('.topbar').getBoundingClientRect(); return panel.left >= 0 && panel.right <= innerWidth && header.right - profile.right <= 32 && profile.top - header.top <= 24 && profile.left - bell.right >= 0 && profile.left - bell.right <= 16 && Math.abs(profile.top - bell.top) <= 1; })()`), true, `Perfil y campana juntos a ${size}`);
   }
+  await tablet.click('Ver mesa');
+  await tablet.until(`document.querySelector('.topbar h1')?.textContent === 'Mesa 1' && !document.querySelector('.notification-count')`);
+  await tablet.call('Page.reload');
+  await tablet.until(`document.querySelectorAll('.table-button').length === 8`);
+  assert.equal(await tablet.evaluate(`document.querySelector('.notification-count') === null`), true);
+  await tablet.evaluate(`Array.from(document.querySelectorAll('.table-button')).find(button => button.querySelector('strong').textContent === 'Mesa 1').click()`);
+  await tablet.until(`document.querySelector('.saved-item')`);
   await pay(tablet);
   await kitchen.until(`document.querySelectorAll('.order-card').length === 2`);
   assert.equal(state().orders.find((candidate) => candidate.id === order.id).estado, 'pagada');
@@ -91,6 +118,9 @@ try {
   assert.equal(await tablet.evaluate(`localStorage.getItem('ccmm_demo_state_v1')`), null, 'El estado no se guarda en el dispositivo');
   await kitchen.navigate(`${origin}/admin/`);
   await kitchen.until(`document.querySelector('.admin-nav')`);
+  await kitchen.evaluate(`document.querySelector('.account-trigger').click()`);
+  await kitchen.until(`document.querySelector('.account-summary strong')?.textContent === 'Administrador Demo'`);
+  await kitchen.evaluate(`document.querySelector('.account-trigger').click()`);
   await kitchen.click('Reportes');
   await kitchen.until(`document.body.textContent.includes('127.00')`);
   // Otra venta desde el iPad actualiza el reporte de la PC sin recargar.
@@ -115,9 +145,9 @@ try {
   assert.equal(await tablet.evaluate(`document.querySelector('.table-button') === null`), true, 'Un fallo no abre una demo local separada');
   unavailable = false;
   await tablet.click('Volver a intentar'); await tablet.until(`document.querySelectorAll('.table-button').length === 8`);
-  assert.deepEqual(tablet.exceptions, []); assert.deepEqual(kitchen.exceptions, []);
+  for (const browser of browsers) assert.deepEqual(browser.exceptions, []);
   assert.ok(requests > 20);
-  console.log('Demo compartida: dos Chrome con perfiles independientes verificaron tablet → cocina → estados → cobro → reportes en vivo, persistencia, reinicio remoto y recuperación. HTTP real; repositorio de prueba en memoria. Anchos 320/390/768/1280 px.');
+  console.log('Demo compartida: tres Chrome independientes verificaron Listo directo, aviso persistente solo al remitente, Ver mesa, lectura y perfil junto a campana, además de cobro, reportes, reinicio remoto y recuperación. HTTP real; repositorio de prueba en memoria. Anchos 320/390/768/1280 px.');
 } finally {
   for (const browser of browsers) await browser.close();
   await new Promise((done) => server.close(done));

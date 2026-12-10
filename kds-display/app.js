@@ -1,5 +1,6 @@
 import Alpine from 'alpinejs';
 import { io } from 'socket.io-client';
+import '../shared/account-menu.css';
 import { isDemo, demoApi, createDemoSocket, installDemoUi, sessionKey } from '../shared/demo/client.js';
 
 installDemoUi();
@@ -35,6 +36,7 @@ Alpine.data('kds', () => ({
   connected: false,
   session: null,
   loginOpen: false,
+  accountOpen: false,
   loginForm: { usuario: '', password: '' },
   loginBusy: false,
   loading: true,
@@ -111,6 +113,12 @@ Alpine.data('kds', () => ({
       this.revision += 1;
       this.loadOrders();
     });
+    this.socket.on('item_estado_cambiado', (payload) => {
+      this.revision += 1;
+      const order = this.orders.find((current) => current.id === payload.orden_id);
+      const item = order?.items.find((current) => current.id === payload.item_id);
+      if (item) item.estado = payload.nuevo_estado;
+    });
   },
 
   async loadOrders() {
@@ -149,17 +157,17 @@ Alpine.data('kds', () => ({
     this.orders.sort((left, right) => new Date(left.fecha_apertura) - new Date(right.fecha_apertura));
   },
 
-  async advance(order, item) {
-    const estado = this.nextState(item.estado);
-    if (!estado || this.busyItems.includes(item.id)) return;
+  async markReady(order, item) {
+    if (['listo', 'entregado'].includes(item.estado) || this.busyItems.includes(item.id)) return;
     this.busyItems.push(item.id);
     try {
       const result = await api(`/ordenes/${order.id}/items/${item.id}/estado`, {
         method: 'PATCH',
-        body: JSON.stringify({ estado }),
+        body: JSON.stringify({ estado: 'listo' }),
       });
       this.revision += 1;
       item.estado = result.nuevo_estado;
+      this.showNotice(`Mesa ${order.mesa_numero}: listo. Se avisó al mesero que envió la ronda.`, 'new');
     } catch (error) {
       this.showNotice(error.message, 'error');
       await this.loadOrders();
@@ -203,29 +211,12 @@ Alpine.data('kds', () => ({
     this.showNotice('Sesión cerrada.', 'round');
   },
 
-  nextState(state) {
-    return { pendiente: 'preparando', preparando: 'listo', listo: 'entregado' }[state] ?? null;
-  },
-
-  actionLabel(state) {
-    return {
-      pendiente: 'Empezar',
-      preparando: 'Marcar listo',
-      listo: 'Entregar',
-    }[state] ?? '';
-  },
-
   statusLabel(state) {
-    return {
-      pendiente: 'Pendiente',
-      preparando: 'Preparando',
-      listo: 'Listo',
-      entregado: 'Entregado',
-    }[state] ?? state;
+    return ['listo', 'entregado'].includes(state) ? 'Listo para recoger' : 'En cocina';
   },
 
-  allDelivered(order) {
-    return order.items.length > 0 && order.items.every((item) => item.estado === 'entregado');
+  allReady(order) {
+    return order.items.length > 0 && order.items.every((item) => ['listo', 'entregado'].includes(item.estado));
   },
 
   elapsed(order) {

@@ -105,14 +105,22 @@ node --env-file=.env.demo.local scripts/serve-demo.mjs
 ```
 
 El acceso está preparado como administrador demo. Para probar el formulario:
-`admin_demo` / `demo1234`. También existen `mesero_demo`, `cocina_demo` y
-`cajero_demo`, con la misma clave ficticia. La demo no guarda las contraseñas
+`admin_demo` / `demo1234`. También existen `mesero_demo`, `mesero2_demo`,
+`cocina_demo` y `cajero_demo`, con la misma clave ficticia. La demo no guarda las contraseñas
 que los visitantes escriban al crear o editar usuarios.
+
+Para probar los avisos por mesero, abre dos tablets en navegadores o perfiles
+distintos. En la burbuja superior derecha cierra sesión e inicia con un mesero
+diferente en cada uno. Envía una ronda y pulsa **Listo** en cocina: solo aparece
+en la campana del remitente, a la izquierda del perfil. El aviso y su lectura
+persisten al recargar. Administración y KDS también tienen burbuja de sesión.
+Si la demo conserva datos anteriores, los avisos se incorporan sin borrar cuentas;
+el segundo mesero se puede crear desde Usuarios o aparece al reiniciar los ejemplos.
 
 ## Alcance
 
 - Ocho mesas, menú de doce productos, extras y comandas de ejemplo.
-- Rondas, estados de cocina, pagos simulados, catálogo, correcciones, caja,
+- Rondas, botón Listo en cocina, avisos por remitente, pagos simulados, catálogo, correcciones, caja,
   reportes y auditoría compartidos entre dispositivos.
 - Cambios serializados en una transacción con bloqueo de fila en PostgreSQL.
   Los reintentos con la misma clave no duplican productos ni pagos.
@@ -133,8 +141,9 @@ que los visitantes escriban al crear o editar usuarios.
   repositorio de prueba compartido, peticiones concurrentes, reintentos, pagos,
   reinicio, generación anterior, límites y errores. Verifica también el uso
   de commit/rollback y bloqueo de fila con un cliente PostgreSQL simulado.
-- `npm run test:demo-ui`: dos procesos Chrome con perfiles independientes,
-  sin cookies ni almacenamiento común. Prueba tablet → cocina → estados →
+- `npm run test:demo-ui`: tres procesos Chrome con perfiles independientes,
+  sin cookies ni almacenamiento común. Prueba Listo directo, aviso solo al remitente,
+  lectura persistente, Ver mesa, campana junto al perfil, tablet → cocina →
   cobro → reporte actualizado en otra PC, persistencia, reinicio remoto,
   errores de conexión y anchos de 320, 390, 768 y 1280 px. Usa HTTP y el motor
   reales, con repositorio en memoria para no necesitar credenciales externas.
@@ -152,3 +161,12 @@ aprobadas; compilaciones normal y demo correctas; 11 aserciones de Postman contr
 la API local y recorrido Chrome con dos perfiles independientes aprobados.
 Las pruebas HTTP y de navegador usaron el repositorio de prueba en memoria;
 el contrato de transacciones PostgreSQL se comprobó con cliente simulado.
+
+Actualización del 10 de diciembre de 2026: se aplicaron por separado los cambios
+de cocina, campana, perfil y limpieza de main, sin fusionar las ramas. Pasaron
+29 pruebas del modo normal, 19 del motor/API demo y 15 aserciones de Postman
+contra el preview local. Las compilaciones normal y demo, la validación del
+paquete portable y ambos recorridos de navegador fueron correctos. El recorrido
+demo usó tres perfiles independientes y se repitió contra el paquete portable;
+el modo normal comprobó JWT y Socket.io con una API de prueba. No se desplegó en
+Vercel ni se comprobó Neon real; la demo siguió usando el repositorio en memoria.

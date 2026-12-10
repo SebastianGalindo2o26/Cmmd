@@ -11,6 +11,12 @@ let polling;
 const pendingWrites = new Map();
 const demoUser = { id: 1, usuario: 'admin_demo', nombre: 'Administrador Demo', rol: 'admin', activo: true };
 const operationId = () => globalThis.crypto?.randomUUID?.() ?? `demo-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+function selectedUserId() {
+  let user;
+  try { user = JSON.parse(localStorage.getItem(sessionKey('pos_auth_user')) ?? 'null'); } catch { /* Perfil sin sesión. */ }
+  const id = Number(user?.id ?? localStorage.getItem(sessionKey('pos_usuario_id')));
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
 
 function dispatch(event, payload) { for (const listener of listeners) listener(event, payload); }
 function connection(ok, error) {
@@ -68,10 +74,11 @@ export async function demoApi(path, options = {}) {
   const method = options.method ?? 'GET';
   const body = options.body ? JSON.parse(options.body) : undefined;
   if (method !== 'GET' && !generation) await poll();
-  const fingerprint = JSON.stringify([method, path, body]);
+  const userId = selectedUserId();
+  const fingerprint = JSON.stringify([userId, method, path, body]);
   const idempotencyKey = method === 'GET' ? undefined : pendingWrites.get(fingerprint) ?? options.headers?.['Idempotency-Key'] ?? operationId();
   if (idempotencyKey) pendingWrites.set(fingerprint, idempotencyKey);
-  const data = { path, method, body, generation, idempotencyKey };
+  const data = { path, method, body, usuario_id: userId, generation, idempotencyKey };
   try {
     let result;
     try { result = await send(data); }
@@ -88,10 +95,13 @@ export async function demoApi(path, options = {}) {
   }
 }
 
-export function createDemoSocket() {
+export function createDemoSocket({ userId } = {}) {
   const handlers = new Map();
   let closed = false;
-  const receiveEvent = (event, payload) => handlers.get(event)?.forEach((handler) => handler(payload));
+  const receiveEvent = (event, payload) => {
+    if (['notificacion_cocina', 'notificacion_leida'].includes(event) && Number(payload?.usuario_id) !== Number(userId ?? selectedUserId())) return;
+    handlers.get(event)?.forEach((handler) => handler(payload));
+  };
   listeners.add(receiveEvent);
   const socket = {
     on(event, handler) { if (!handlers.has(event)) handlers.set(event, new Set()); handlers.get(event).add(handler); return socket; },

@@ -36,7 +36,8 @@ export function createDemoHandler({ repository, getRepository } = {}) {
       if (data?.reset !== undefined && typeof data.reset !== 'boolean') invalid('reset debe ser booleano.');
       const method = data?.method ?? 'GET';
       if (data && !data.reset) {
-        if (typeof data.path !== 'string' || !/^\/(auth|mesas|ordenes|categorias|productos|modificadores|usuarios|reportes|operacion)(\/|\?|$)/.test(data.path)) invalid('Ruta de demo inválida.');
+        if (typeof data.path !== 'string' || !/^\/(auth|mesas|ordenes|categorias|productos|modificadores|usuarios|reportes|operacion|notificaciones)(\/|\?|$)/.test(data.path)) invalid('Ruta de demo inválida.');
+        if (data.usuario_id !== undefined && (!Number.isSafeInteger(data.usuario_id) || data.usuario_id <= 0)) invalid('usuario_id debe ser un entero positivo.');
         if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) invalid('Método de demo inválido.');
         if (data.body !== undefined && (!data.body || Array.isArray(data.body) || typeof data.body !== 'object')) invalid('body debe ser un objeto JSON.');
       }
@@ -47,16 +48,17 @@ export function createDemoHandler({ repository, getRepository } = {}) {
         if (!data) return { result: metadata(envelope), changed: false };
         if (writes && data.generation !== envelope.generation) invalid('La demo fue reiniciada desde otro dispositivo. Recarga para continuar.', 409);
         const events = [];
+        let stateChanged = false;
         const store = createDemoStore({ storage: {
           getItem: (key) => key === DEMO_STATE_KEY ? JSON.stringify(envelope.state) : null,
-          setItem: (key, value) => { if (key === DEMO_STATE_KEY) envelope.state = JSON.parse(value); },
+          setItem: (key, value) => { if (key === DEMO_STATE_KEY) { envelope.state = JSON.parse(value); stateChanged = true; } },
         }, emit: (event, payload) => events.push({ event, payload }) });
         let result;
         if (data.reset) { store.reset(); envelope.generation = randomUUID(); result = null; }
-        else result = store.request(data.path, { method, ...(data.body ? { body: JSON.stringify(data.body) } : {}), headers: data.idempotencyKey ? { 'Idempotency-Key': data.idempotencyKey } : {} });
-        if (writes) envelope.revision += 1;
+        else result = store.request(data.path, { method, actorId: data.usuario_id, ...(data.body ? { body: JSON.stringify(data.body) } : {}), headers: data.idempotencyKey ? { 'Idempotency-Key': data.idempotencyKey } : {} });
+        if (writes || stateChanged) envelope.revision += 1;
         if (Buffer.byteLength(JSON.stringify(envelope)) > 2 * 1024 * 1024) invalid('La demo está llena. Reinicia los datos de ejemplo.', 409);
-        return { result: { result, ...metadata(envelope), events }, changed: writes };
+        return { result: { result, ...metadata(envelope), events }, changed: writes || stateChanged };
       });
       send(200, response);
     } catch (error) {

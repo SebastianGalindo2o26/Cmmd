@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api.js';
 import { OperationsPanel } from './OperationsPanel.jsx';
+import { AccountMenu } from '../../shared/AccountMenu.jsx';
 import { isDemo, sessionKey } from '../../shared/demo/client.js';
 
 const currency = new Intl.NumberFormat('es-GT', {
@@ -380,7 +381,7 @@ function App() {
 
   return (
     <main className="admin-shell">
-      <header className="admin-header">
+      <header className="admin-header has-account-menu">
         <div>
           <p className="eyebrow">POS · ADMINISTRACIÓN</p>
           <h1>Centro de control</h1>
@@ -388,10 +389,9 @@ function App() {
         </div>
         <div className="header-actions">
           <span className="status-pill"><span className="status-dot" /> Entorno local</span>
-          {session && <span className="session-pill">{session.usuario}</span>}
           <button className="ghost-button" onClick={refresh} disabled={loading}>Actualizar</button>
-          {session ? <button className="ghost-button" onClick={logout}>Salir</button> : <button className="ghost-button" onClick={() => setLoginOpen(true)}>Acceder</button>}
         </div>
+        <AccountMenu user={session} disabled={busy} onLogout={logout} onLogin={() => setLoginOpen(true)} />
       </header>
 
       {message && <div className={`notice ${message.type}`} role="status"><span>{message.text}</span><button onClick={() => setMessage(null)} aria-label="Cerrar">×</button></div>}

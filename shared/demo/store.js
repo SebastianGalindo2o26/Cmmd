@@ -1,4 +1,4 @@
-// Motor de demostración: todos los datos son ficticios y permanecen en el navegador.
+// Motor de demostración: datos ficticios, compartidos mediante el repositorio demo.
 export const DEMO_STATE_KEY = 'ccmm_demo_state_v1';
 export const demoDate = (value = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guatemala' }).format(new Date(value));
 const money = (cents) => (cents / 100).toFixed(2);
@@ -28,6 +28,7 @@ export function seedDemo(now = Date.now()) {
     ['Flan de la casa', 'Flan casero con caramelo.', 24, 4],
   ].map(([nombre, descripcion, precio, categoria_id], index) => ({ id: index + 1, nombre, descripcion, precio: precio.toFixed(2), categoria_id, activo: true, imagen_url: null }));
   const users = ['admin', 'mesero', 'cocina', 'cajero'].map((rol, index) => ({ id: index + 1, nombre: `${{ admin: 'Administrador', mesero: 'Mesero', cocina: 'Cocina', cajero: 'Cajero' }[rol]} Demo`, usuario: `${rol}_demo`, rol, activo: true }));
+  users.push({ id: 5, nombre: 'Segundo Mesero Demo', usuario: 'mesero2_demo', rol: 'mesero', activo: true });
   const modifiers = [{ id: 1, producto_id: 4, nombre: 'Extra queso', precio_extra: '5.00', activo: true }, { id: 2, producto_id: 4, nombre: 'Extra tocino', precio_extra: '8.00', activo: true }, { id: 3, producto_id: 5, nombre: 'Extra aguacate', precio_extra: '7.00', activo: true }];
   const item = (id, producto_id, cantidad, estado, minutes, notas = '') => ({ id, producto_id, cantidad, precio_unitario: products[producto_id - 1].precio, producto_nombre: products[producto_id - 1].nombre, notas, modificadores: [], estado, enviado_cocina_at: stamp(minutes), anulado_at: null });
   return {
@@ -49,6 +50,20 @@ export function createDemoStore({ storage, emit = () => {}, now = Date.now }) {
     let state;
     try { state = JSON.parse(storage.getItem(DEMO_STATE_KEY)); } catch { /* Recuperar datos de demo dañados. */ }
     if (state?.version !== 1) { state = seedDemo(now()); storage.setItem(DEMO_STATE_KEY, JSON.stringify(state)); }
+    // Actualiza datos ya guardados sin borrar cuentas ni reiniciar la demo.
+    if (!Array.isArray(state.notifications)) {
+      state.notifications = [];
+      for (const order of state.orders) {
+        for (const item of order.items) {
+          if (!item.enviado_cocina_at) continue;
+          item.enviado_por ??= order.usuario_id;
+          if (order.estado === 'abierta' && item.estado === 'listo' && !item.anulado_at) {
+            state.notifications.push({ id: ++state.sequence, usuario_id: item.enviado_por, orden_id: order.id, item_id: item.id, creado_at: item.enviado_cocina_at, leida_at: null });
+          }
+        }
+      }
+      storage.setItem(DEMO_STATE_KEY, JSON.stringify(state));
+    }
     return state;
   }
   function reset() { storage.setItem(DEMO_STATE_KEY, JSON.stringify(seedDemo(now()))); emit('demo_reiniciada', {}); }
@@ -64,6 +79,13 @@ export function createDemoStore({ storage, emit = () => {}, now = Date.now }) {
     const stamp = () => new Date(now()).toISOString();
     const nextId = () => ++state.sequence;
     const find = (list, id, label = 'Registro') => list.find((record) => record.id === Number(id)) ?? fail(`${label} no encontrado.`, 404);
+    const operator = (fallback) => {
+      const id = options.actorId ?? fallback;
+      if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0) fail('Selecciona un usuario válido.', 400);
+      const user = find(state.users, id, 'Usuario');
+      if (!user.activo || !['mesero', 'cajero', 'admin'].includes(user.rol)) fail('Este usuario no puede operar como mesero.', 403);
+      return user.id;
+    };
     const open = (order) => { if (order.estado !== 'abierta') fail('La cuenta debe estar abierta.'); };
     const paid = (order) => order.pagos.filter((payment) => !payment.anulado_at).reduce((sum, payment) => sum + cents(payment.monto), 0);
     const total = (order) => order.items.filter((item) => !item.anulado_at).reduce((sum, item) => sum + cents(item.precio_unitario) * item.cantidad, 0);
@@ -79,16 +101,37 @@ export function createDemoStore({ storage, emit = () => {}, now = Date.now }) {
       return { ...shift, esperado_actual: money(cents(shift.fondo_inicial) + payments.filter((p) => p.metodo === 'efectivo').reduce((sum, p) => sum + cents(p.monto), 0)), tarjeta_actual: money(payments.filter((p) => p.metodo === 'tarjeta').reduce((sum, p) => sum + cents(p.monto), 0)) };
     };
     const key = options.headers?.['Idempotency-Key'];
-    const responseKey = key ? `${method}:${route}:${key}` : null;
+    const responseKey = key ? `${options.actorId ?? 'anon'}:${method}:${route}:${key}` : null;
     if (write && responseKey && state.responses[responseKey]) return clone(state.responses[responseKey]);
     let result;
 
     if (route === '/auth/config') result = { auth_required: false, demo: true };
-    else if (route === '/auth/me') result = { autenticado: true, usuario: { ...state.users[0], sub: state.users[0].id } };
+    else if (route === '/auth/me') {
+      const user = find(state.users, options.actorId ?? 1, 'Usuario');
+      if (!user.activo) fail('La cuenta está inactiva.', 401);
+      result = { autenticado: true, usuario: { ...user, sub: user.id } };
+    }
     else if (route === '/auth/login') {
       const user = state.users.find((candidate) => candidate.usuario === body.usuario && candidate.activo);
       if (!user || body.password !== 'demo1234') fail('Para la demo usa admin_demo y la contraseña demo1234.', 401);
       result = { token: 'demo-local-session', usuario: user };
+    } else if (route === '/notificaciones' && method === 'GET') {
+      const userId = operator(url.searchParams.get('usuario_id'));
+      const notifications = state.notifications.filter((notification) => notification.usuario_id === userId).flatMap((notification) => {
+        const order = state.orders.find((candidate) => candidate.items.some((item) => item.id === notification.item_id));
+        const item = order?.items.find((candidate) => candidate.id === notification.item_id);
+        if (order?.estado !== 'abierta' || item?.estado !== 'listo' || item.anulado_at) return [];
+        return [{ ...notification, orden_id: order.id, mesa_id: order.mesa_id, mesa_numero: find(state.tables, order.mesa_id).numero, producto_nombre: item.producto_nombre, cantidad: item.cantidad }];
+      });
+      notifications.sort((a, b) => Number(Boolean(a.leida_at)) - Number(Boolean(b.leida_at)) || new Date(b.creado_at) - new Date(a.creado_at) || b.id - a.id);
+      result = { no_leidas: notifications.filter((notification) => !notification.leida_at).length, notificaciones: notifications.slice(0, 100) };
+    } else if (parts[0] === 'notificaciones' && parts.length === 3 && parts[2] === 'leida' && method === 'PATCH') {
+      const userId = operator(url.searchParams.get('usuario_id'));
+      const notification = state.notifications.find((candidate) => candidate.id === Number(parts[1]) && candidate.usuario_id === userId);
+      if (!notification) fail('Notificación no encontrada.', 404);
+      notification.leida_at ??= stamp();
+      result = { id: notification.id, usuario_id: notification.usuario_id, leida_at: notification.leida_at };
+      notify('notificacion_leida', result);
     } else if (route === '/mesas' && method === 'GET') result = tableOrders();
     else if (route === '/mesas' && method === 'POST') {
       if (!Number.isInteger(body.numero) || body.numero < 1) fail('Número de mesa inválido.', 400);
@@ -152,10 +195,11 @@ export function createDemoStore({ storage, emit = () => {}, now = Date.now }) {
           });
           order.items.push(...items); result = { orden_id: order.id, total: money(total(order)), items };
         } else if (parts[2] === 'enviar-cocina' && method === 'POST') {
+          const senderId = operator(body.usuario_id ?? order.usuario_id);
           const hadRounds = order.items.some((item) => item.enviado_cocina_at);
           const items = order.items.filter((item) => !item.enviado_cocina_at && !item.anulado_at);
           if (!items.length) fail('No hay productos nuevos para enviar.');
-          items.forEach((item) => { item.enviado_cocina_at = stamp(); });
+          items.forEach((item) => { item.enviado_cocina_at = stamp(); item.enviado_por = senderId; });
           const event = hadRounds ? 'orden_actualizada' : 'nueva_orden';
           result = { evento: event, ...detail(order), items };
           state.tickets.unshift({ id: nextId(), orden_id: order.id, ticket: { mesa_numero: result.mesa_numero }, status: 'printed', attempts: 1, created_at: stamp(), last_error: null });
@@ -163,8 +207,18 @@ export function createDemoStore({ storage, emit = () => {}, now = Date.now }) {
         } else if (parts[2] === 'items' && parts[4] === 'estado' && method === 'PATCH') {
           const item = find(order.items, parts[3], 'Producto de la orden');
           if (!item.enviado_cocina_at || item.anulado_at) fail('Este producto no está en cocina.');
-          if (item.estado !== body.estado && { pendiente: 'preparando', preparando: 'listo', listo: 'entregado' }[item.estado] !== body.estado) fail('Avanza un estado a la vez.');
-          item.estado = body.estado; result = { orden_id: order.id, item_id: item.id, nuevo_estado: item.estado }; notify('item_estado_cambiado', result);
+          if (!['preparando', 'listo', 'entregado'].includes(body.estado)) fail('Estado inválido.', 400);
+          const changed = item.estado !== body.estado;
+          if (changed && { pendiente: 'preparando', preparando: 'listo', listo: 'entregado' }[item.estado] !== body.estado && !(item.estado === 'pendiente' && body.estado === 'listo')) fail('Transición de estado inválida.');
+          item.estado = body.estado; result = { orden_id: order.id, item_id: item.id, nuevo_estado: item.estado };
+          if (changed) {
+            notify('item_estado_cambiado', result);
+            if (item.estado === 'listo' && !state.notifications.some((notification) => notification.item_id === item.id)) {
+              const notification = { id: nextId(), usuario_id: item.enviado_por ?? order.usuario_id, orden_id: order.id, item_id: item.id, creado_at: stamp(), leida_at: null };
+              state.notifications.push(notification);
+              notify('notificacion_cocina', { ...notification, mesa_id: order.mesa_id, mesa_numero: find(state.tables, order.mesa_id).numero, producto_nombre: item.producto_nombre, cantidad: item.cantidad });
+            }
+          }
         } else if (parts[2] === 'pagos' && method === 'POST') {
           if (order.items.some((item) => !item.anulado_at && !item.enviado_cocina_at)) fail('Envía primero los productos a cocina.');
           const value = amount(body.monto);

@@ -47,6 +47,7 @@ web.get('/api/mesas', (req, res) => res.json(tables));
 web.get('/api/categorias', (req, res) => res.json([{ id: 1, nombre: 'Comida' }]));
 web.get('/api/productos', (req, res) => res.json([{ id: 1, categoria_id: 1, nombre: 'Plato de prueba', precio: '10.00' }]));
 web.get('/api/modificadores', (req, res) => res.json([]));
+web.get('/api/notificaciones', (req, res) => res.json({ notificaciones: [], no_leidas: 0 }));
 function openTable(id) {
   const table = tables.find((candidate) => candidate.id === id);
   const order = { id: ++orderSequence, mesa_id: id, mesa_numero: table.numero, estado: 'abierta', total: '0.00', saldo: '0.00', items: [], pagos: [] };
@@ -193,12 +194,16 @@ try {
   await click('Liberar mesa vacía');
   await until(`document.querySelector('.topbar h1')?.textContent === 'Selecciona una mesa'`);
   assert.equal(tables[2].estado, 'libre');
+  await evaluate(`document.querySelector('[aria-label="Menú de usuario"]').click()`);
+  await until(`document.querySelector('.account-popover')`);
   await click('Cerrar sesión');
   await until(`document.querySelector('#login-user')`);
   assert.equal(await evaluate(`document.querySelector('.tables-strip') === null`), true);
   required = false;
   await call('Page.reload');
-  await until(`document.querySelector('.session-pill')?.textContent === 'Modo sin sesión'`);
+  await until(`document.querySelector('.account-trigger')`);
+  await evaluate(`document.querySelector('[aria-label="Menú de usuario"]').click()`);
+  await until(`document.querySelector('.account-mode')?.textContent === 'Modo sin sesión'`);
   assert.equal(await evaluate(`document.querySelector('#login-user') === null`), true);
   await click('Iniciar sesión'); await until(`document.querySelector('#login-user')`);
   await click('Volver a las mesas'); await until(`document.querySelector('.tables-strip')`);

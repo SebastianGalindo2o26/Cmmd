@@ -101,6 +101,49 @@ test('caja cerrada impide corregir sus pagos y permite un turno nuevo', () => {
   assert.throws(() => call('/operacion/caja/abrir', { motivo: 'Abrir demo', fondo_inicial: '50.00' }), /abierto/);
 });
 
+test('Listo directo notifica al remitente de la ronda y conserva lectura, mesa y cuenta actuales', () => {
+  const { call, open, add, store, events } = setup();
+  const order = open(); add(order.id);
+  const sent = store.request(`/ordenes/${order.id}/enviar-cocina`, { method: 'POST', actorId: 5, body: JSON.stringify({ usuario_id: 2 }) });
+  const item = sent.items[0];
+  assert.equal(item.enviado_por, 5);
+  const readyPath = `/ordenes/${order.id}/items/${item.id}/estado`;
+  const ready = () => store.request(readyPath, { method: 'PATCH', body: JSON.stringify({ estado: 'listo' }) });
+  ready(); ready();
+  assert.equal(events.filter(({ event }) => event === 'notificacion_cocina').length, 1);
+  assert.equal(events.find(({ event }) => event === 'notificacion_cocina').payload.usuario_id, 5);
+  const own = () => store.request('/notificaciones?usuario_id=2', { actorId: 5 });
+  const notice = own().notificaciones[0];
+  assert.equal(own().no_leidas, 1);
+  assert.equal(call('/notificaciones?usuario_id=2').notificaciones.some((n) => n.item_id === item.id), false);
+  assert.throws(() => store.request(`/notificaciones/${notice.id}/leida?usuario_id=5`, { method: 'PATCH', actorId: 2 }), (error) => error.status === 404);
+  const read = () => store.request(`/notificaciones/${notice.id}/leida?usuario_id=2`, { method: 'PATCH', actorId: 5 });
+  assert.deepEqual(read(), read());
+  assert.equal(own().no_leidas, 0);
+  call(`/operacion/ordenes/${order.id}/mover`, { motivo: 'Mover mesa', mesa_id: 4 });
+  assert.equal(own().notificaciones[0].mesa_numero, 4);
+  const destination = open(3);
+  call(`/operacion/ordenes/${order.id}/unir`, { motivo: 'Unir cuentas', destino_id: destination.id });
+  assert.equal(own().notificaciones[0].orden_id, destination.id);
+  assert.equal(own().notificaciones[0].mesa_numero, 3);
+  call(`/operacion/ordenes/${destination.id}/items/${item.id}/anular`, { motivo: 'Producto anulado' });
+  assert.equal(own().notificaciones.length, 0);
+  assert.equal(store.request('/auth/me', { actorId: 5 }).usuario.id, 5);
+});
+
+test('datos anteriores incorporan avisos sin borrar órdenes ni duplicarlos al recargar', () => {
+  const { store, data, call } = setup();
+  const old = store.snapshot();
+  delete old.notifications;
+  old.orders.forEach((order) => order.items.forEach((item) => { delete item.enviado_por; }));
+  data.set(DEMO_STATE_KEY, JSON.stringify(old));
+  const notifications = call('/notificaciones?usuario_id=2');
+  assert.equal(notifications.no_leidas, 1);
+  assert.equal(notifications.notificaciones[0].item_id, 2);
+  assert.deepEqual(call('/notificaciones?usuario_id=2'), notifications);
+  assert.equal(store.snapshot().orders.length, old.orders.length);
+});
+
 test('catálogo editable y usuarios de prueba sin contraseñas almacenadas', () => {
   const { call, store } = setup();
   const product = call('/productos', { nombre: 'Plato demo nuevo', precio: '12.50', categoria_id: 2, activo: true });
