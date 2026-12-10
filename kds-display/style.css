@@ -21,7 +21,6 @@ h1 { font-size: 2rem; margin: 4px 0 0; }
 .online .dot { background: #4ad875; box-shadow: 0 0 10px #4ad875; }
 .offline .dot { background: #e46957; }
 .header-meta button { border: 1px solid #4c5b52; border-radius: 10px; padding: 9px 13px; color: #fff; background: transparent; }
-.session-pill { max-width: 160px; overflow: hidden; padding: 9px 12px; border-radius: 999px; color: #bff1cc; background: #244f34; font-size: .75rem; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
 .notice { display: flex; justify-content: space-between; align-items: center; margin: 14px 0; padding: 12px 16px; border-radius: 12px; background: #2e3d34; }
 .notice.new { background: #2c5a39; }
 .notice.round { background: #654b24; }

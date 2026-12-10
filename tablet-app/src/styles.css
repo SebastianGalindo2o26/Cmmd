@@ -33,12 +33,9 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .tablet-header-controls { position: absolute; top: 18px; right: 18px; z-index: 45; display: flex; align-items: center; gap: 10px; }
 .topbar .tablet-header-controls .operator-account { position: relative; top: auto; right: auto; }
 .tablet-header-controls .kitchen-notifications { position: static; }
-.user-field { display: flex; align-items: center; gap: 8px; font-size: .8rem; color: #d6ddd8; }
-.user-field input { width: 68px; border: 1px solid #526158; border-radius: 10px; padding: 9px; color: #fff; background: #26342c; }
 .connection { padding: 9px 12px; border-radius: 999px; font-size: .78rem; font-weight: 700; }
 .connection.online { background: #244f34; color: #bff1cc; }
 .connection.offline { background: #5e332c; color: #ffd2ca; }
-.session-pill { max-width: 150px; overflow: hidden; padding: 9px 12px; border-radius: 999px; color: #28563a; background: #e0f0e3; font-size: .75rem; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
 .sync-status { padding: 8px 10px; border-radius: 999px; color: #ffe1ad; background: #604a25; font-size: .72rem; font-weight: 800; }
 .kitchen-notifications { position: relative; }
 .notification-bell { position: relative; display: grid; place-items: center; width: 48px; height: 48px; border: 1px solid #59685d; border-radius: 14px; color: #fff; background: #26342c; }
@@ -204,8 +201,6 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   .topbar h1 { font-size: clamp(1.25rem, 6vw, 1.8rem); overflow-wrap: anywhere; }
   .topbar-actions { flex-wrap: wrap; justify-content: flex-start; gap: 8px; margin-top: 14px; }
   .topbar-actions > button { min-height: 42px; }
-  .user-field { flex: 1 1 100%; }
-  .session-pill { max-width: min(50vw, 180px); }
   .table-picker-heading { padding-top: 14px; }
   .table-picker-heading h2 { font-size: 1rem; }
   .table-picker-heading > span { white-space: nowrap; }
