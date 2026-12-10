@@ -105,6 +105,9 @@ try {
     ['Mesero integración', `mesero-${suffix}`],
   );
   created.userId = userResult.rows[0].id;
+  tablet.auth = { usuario_id: created.userId };
+  tablet.disconnect(); tablet.connect();
+  await new Promise((resolve, reject) => tablet.once('connect', resolve).once('connect_error', reject));
 
   const category = await request('/categorias', {
     method: 'POST',
@@ -152,12 +155,18 @@ try {
   assert.equal((await updatedKitchenEvent).items[0].id, extra.items[0].id);
   assert.equal((await updatedTabletEvent).items[0].id, extra.items[0].id);
 
-  await expectStatus(409, () => request(`/ordenes/${orderOne.id}/items/${orderOne.item.id}/estado`, {
+  const readyNotice = waitForEvent(tablet, 'notificacion_cocina', (payload) => payload.item_id === orderOne.item.id);
+  const directReady = await request(`/ordenes/${orderOne.id}/items/${orderOne.item.id}/estado`, {
     method: 'PATCH',
     body: JSON.stringify({ estado: 'listo' }),
-  }));
+  });
+  assert.equal(directReady.nuevo_estado, 'listo');
+  assert.equal((await readyNotice).usuario_id, created.userId);
+  const notices = await request(`/notificaciones?usuario_id=${created.userId}`);
+  assert.equal(notices.no_leidas, 1);
+  assert.equal(notices.notificaciones[0].item_id, orderOne.item.id);
 
-  for (const estado of ['preparando', 'listo', 'entregado']) {
+  for (const estado of ['entregado']) {
     const stateEvent = waitForEvent(
       tablet,
       'item_estado_cambiado',

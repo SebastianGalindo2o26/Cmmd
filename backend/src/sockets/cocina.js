@@ -11,21 +11,21 @@ const roomRoles = {
 export function configureKitchenSockets(io) {
   io.use((socket, next) => {
     const device = socket.handshake.query?.tipo;
-    if (!config.authRequired) return next();
-
     const token = socket.handshake.auth?.token ?? socket.handshake.query?.token;
     const user = verifyToken(token);
-    if (!user) return next(new Error('auth_required'));
-    if (!roomRoles[device]?.has(user.rol)) return next(new Error('role_forbidden'));
+    if (config.authRequired && !user) return next(new Error('auth_required'));
+    if (config.authRequired && !roomRoles[device]?.has(user.rol)) return next(new Error('role_forbidden'));
     socket.user = user;
+    const userId = Number(user?.sub ?? socket.handshake.auth?.usuario_id);
+    if (Number.isSafeInteger(userId) && userId > 0) socket.notificationUserId = userId;
     next();
   });
 
   io.on('connection', (socket) => {
-    socket.emit('conexion_lista', { socket_id: socket.id });
-
     const queryDevice = socket.handshake.query?.tipo;
     if (deviceRooms.has(queryDevice)) socket.join(queryDevice);
+    if (socket.notificationUserId) socket.join(`usuario:${socket.notificationUserId}`);
+    socket.emit('conexion_lista', { socket_id: socket.id });
 
     socket.on('registrar_dispositivo', (payload, acknowledge) => {
       const tipo = payload?.tipo;

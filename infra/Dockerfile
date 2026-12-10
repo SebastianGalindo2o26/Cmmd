@@ -12,6 +12,7 @@ RUN npm ci
 COPY tablet-app ./tablet-app
 COPY kds-display ./kds-display
 COPY admin-panel ./admin-panel
+COPY shared ./shared
 RUN npm run build:frontends
 
 FROM nginx:1.29-alpine

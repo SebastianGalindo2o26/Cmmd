@@ -9,7 +9,7 @@
   </head>
   <body>
     <main x-data="kds" x-cloak class="kds-shell">
-      <header class="kds-header">
+      <header class="kds-header has-account-menu">
         <div>
           <p class="eyebrow">SISTEMA DE COCINA</p>
           <h1>Comandas activas</h1>
@@ -20,9 +20,16 @@
             <span class="dot"></span>
             <span x-text="connected ? 'En línea' : 'Reconectando'"></span>
           </span>
-          <span class="session-pill" x-show="session" x-text="session?.nombre"></span>
-          <button @click="session ? logout() : loginOpen = true" x-text="session ? 'Salir' : 'Acceder'"></button>
           <button @click="loadOrders" :disabled="loading">Actualizar</button>
+        </div>
+        <div class="operator-account" @click.outside="accountOpen = false" @keydown.escape.window="if (accountOpen) { accountOpen = false; $refs.accountButton.focus(); }">
+          <button x-ref="accountButton" type="button" class="account-trigger" aria-label="Menú de usuario" :aria-expanded="accountOpen" @click="accountOpen = !accountOpen">
+            <svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2" /></svg>
+          </button>
+          <section x-show="accountOpen" x-cloak class="account-popover" aria-label="Mi cuenta">
+            <div class="account-summary"><strong x-text="session?.nombre || session?.usuario || 'Sin sesión'"></strong><small x-text="session ? '@' + session.usuario + ' · ' + (session.rol === 'admin' ? 'Administrador' : 'Cocina') : 'Modo sin sesión'"></small></div>
+            <button type="button" class="account-action" :disabled="loginBusy || busyItems.length > 0" @click="accountOpen = false; session ? logout() : loginOpen = true" x-text="session ? 'Cerrar sesión' : 'Iniciar sesión'"></button>
+          </section>
         </div>
       </header>
 
@@ -33,8 +40,8 @@
 
       <section class="summary">
         <div><strong x-text="orders.length"></strong><span>órdenes</span></div>
-        <div><strong x-text="pendingItems"></strong><span>ítems activos</span></div>
-        <div><strong x-text="readyItems"></strong><span>listos</span></div>
+        <div><strong x-text="pendingItems"></strong><span>por preparar</span></div>
+        <div><strong x-text="readyItems"></strong><span>listos para recoger</span></div>
       </section>
 
       <div x-show="loginOpen" x-transition class="login-backdrop" role="presentation">
@@ -53,7 +60,7 @@
 
       <section class="orders-grid">
         <template x-for="order in orders" :key="order.id">
-          <article class="order-card" :class="{ completed: allDelivered(order) }">
+          <article class="order-card" :class="{ completed: allReady(order) }">
             <header class="order-header">
               <div>
                 <p>ORDEN <span x-text="`#${order.id}`"></span></p>
@@ -76,10 +83,9 @@
                   <div class="item-action">
                     <span class="status" x-text="statusLabel(item.estado)"></span>
                     <button
-                      x-show="nextState(item.estado)"
-                      @click="advance(order, item)"
-                      :disabled="busyItems.includes(item.id)"
-                      x-text="busyItems.includes(item.id) ? 'Guardando…' : actionLabel(item.estado)"
+                      @click="markReady(order, item)"
+                      :disabled="busyItems.includes(item.id) || ['listo', 'entregado'].includes(item.estado)"
+                      x-text="busyItems.includes(item.id) ? 'Avisando…' : 'Listo'"
                     ></button>
                   </div>
                 </article>

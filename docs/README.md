@@ -787,15 +787,22 @@ completo de la orden dentro de la misma transacción.
 `NULL`. El primer envío produce `nueva_orden`; los siguientes producen
 `orden_actualizada`. Intentar enviar sin ítems nuevos responde `409`.
 
-Los estados avanzan estrictamente así:
+La pantalla de cocina usa un único botón **Listo** y avisa al mesero que envió
+la ronda, en la campanita de su tablet. El aviso indica recoger en cocina,
+segundo piso, y se conserva si la tablet se desconecta. La migración
+`006_notificaciones_cocina.sql` añade remitente por producto y avisos persistentes.
+Contrato y permisos: [Cocina y notificaciones](cocina-listo-notificaciones.md).
+
+El flujo habitual es:
 
 ```text
-pendiente → preparando → listo → entregado
+pendiente → listo
 ```
 
-No se permiten saltos ni retrocesos. El ítem debe haberse enviado antes a
-cocina y la orden debe continuar abierta. Repetir el estado actual es
-idempotente y no vuelve a emitir `item_estado_cambiado`.
+Los clientes anteriores pueden continuar usando `preparando` y `entregado`.
+No se permiten retrocesos. El ítem debe haberse enviado antes a cocina y la
+orden debe continuar abierta. Repetir Listo no crea otro aviso ni vuelve a emitir
+el cambio de estado.
 
 ### Pagos y cierre
 

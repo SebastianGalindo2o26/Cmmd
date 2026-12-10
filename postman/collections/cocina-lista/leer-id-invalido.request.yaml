@@ -1,0 +1,10 @@
+$kind: http-request
+method: PATCH
+url: '{{base_url}}/notificaciones/0/leida?usuario_id={{usuario_id}}'
+queryParams:
+  usuario_id: '{{usuario_id}}'
+order: 2000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('ID inválido no cambia avisos', () => pm.response.to.have.status(400));

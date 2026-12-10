@@ -19,6 +19,7 @@
     "test:integration": "npm run test:integration --workspace backend",
     "test:operations": "node backend/integration/operations-flow.js",
     "test:tablet-ui": "node backend/integration/tablet-ui.js",
+    "test:kitchen-notifications-ui": "node backend/integration/kitchen-notifications-ui.mjs",
     "test": "npm run test --workspaces --if-present"
   },
   "engines": {

@@ -1,0 +1,12 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/notificaciones?usuario_id={{usuario_id}}'
+queryParams:
+  usuario_id: '{{usuario_id}}'
+order: 1000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Avisos propios disponibles', () => pm.response.to.have.status(200));
+      pm.test('Campanita con lista y contador', () => { const data = pm.response.json(); pm.expect(data.notificaciones).to.be.an('array'); pm.expect(data.no_leidas).to.be.a('number'); });
+      pm.test('Sin caché de avisos', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));
