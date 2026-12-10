@@ -235,7 +235,7 @@ function App() {
     },
     notificacion_cocina: (notification) => {
       setKitchenNotificationRevision((revision) => revision + 1);
-      showMessage(`Mesa ${notification.mesa_numero}: ${notification.cantidad} × ${notification.producto_nombre} listo. Recoge en cocina, segundo piso.`, 'success');
+      showMessage(`Mesa ${notification.mesa_numero}: ${notification.cantidad} × ${notification.producto_nombre} listo. Recoge en cocina.`, 'success');
     },
     notificacion_leida: () => setKitchenNotificationRevision((revision) => revision + 1),
   }, {

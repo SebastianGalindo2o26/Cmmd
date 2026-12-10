@@ -788,8 +788,8 @@ completo de la orden dentro de la misma transacción.
 `orden_actualizada`. Intentar enviar sin ítems nuevos responde `409`.
 
 La pantalla de cocina usa un único botón **Listo** y avisa al mesero que envió
-la ronda, en la campanita de su tablet. El aviso indica recoger en cocina,
-segundo piso, y se conserva si la tablet se desconecta. La migración
+la ronda, en la campanita de su tablet. El aviso indica recoger en cocina
+y se conserva si la tablet se desconecta. La migración
 `006_notificaciones_cocina.sql` añade remitente por producto y avisos persistentes.
 Contrato y permisos: [Cocina y notificaciones](cocina-listo-notificaciones.md).
 

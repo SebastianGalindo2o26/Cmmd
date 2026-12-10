@@ -143,7 +143,7 @@ pueden bloquear la comunicación entre dispositivos (AP/client isolation).
 8. En la tablet del mesero que envió esa ronda debe aparecer el aviso y subir el
    contador de la campanita. Comprueba que otro mesero no recibe ese aviso.
 9. Abre la campanita y pulsa **Ver mesa** o **Marcar leído**. El aviso indica
-   recoger en cocina, segundo piso. El usuario y **Cerrar sesión** están en la
+   recoger en cocina. El usuario y **Cerrar sesión** están en la
    burbuja de perfil, arriba a la derecha.
 
 ### Cobro

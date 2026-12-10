@@ -72,13 +72,13 @@ export function KitchenNotifications({ userId, token, refreshKey, onError, onOpe
       <span className="sr-only" role="status">{data.no_leidas} avisos de cocina sin leer</span>
     </button>
     {open && <section id="kitchen-notifications-panel" className="notification-panel" aria-label="Pedidos listos para recoger">
-      <header><div><h2>Pedidos listos</h2><p>Tus rondas · cocina, segundo piso</p></div><button type="button" aria-label="Cerrar notificaciones" onClick={() => { setOpen(false); button.current?.focus(); }}>×</button></header>
+      <header><div><h2>Pedidos listos</h2><p>Tus rondas · cocina</p></div><button type="button" aria-label="Cerrar notificaciones" onClick={() => { setOpen(false); button.current?.focus(); }}>×</button></header>
       {error && <p className="notification-error" role="alert">{error}</p>}
       {loading && <p className="notification-empty">Cargando avisos…</p>}
       {!loading && !data.notificaciones.length && <p className="notification-empty">Los avisos de tus rondas aparecerán aquí cuando cocina pulse Listo.</p>}
       <div className="notification-list">{data.notificaciones.map((notification) => <article key={notification.id} className={`kitchen-notification ${notification.leida_at ? 'read' : 'unread'}`}>
         <div className="notification-title"><strong>Mesa {notification.mesa_numero}</strong><time dateTime={notification.creado_at}>{new Date(notification.creado_at).toLocaleTimeString('es-GT', { hour: '2-digit', minute: '2-digit' })}</time></div>
-        <p>{notification.cantidad} × {notification.producto_nombre}</p><small>Listo para recoger en cocina · segundo piso</small>
+        <p>{notification.cantidad} × {notification.producto_nombre}</p><small>Listo para recoger en cocina</small>
         <div className="notification-actions"><button type="button" disabled={Boolean(busyId)} onClick={() => read(notification, true)}>Ver mesa</button>{!notification.leida_at && <button type="button" disabled={Boolean(busyId)} onClick={() => read(notification)}>Marcar leído</button>}</div>
       </article>)}</div>
     </section>}

@@ -23,7 +23,7 @@ sin enviar, anulados o de cuentas cerradas conservan sus rechazos.
 
 La campanita está en la cabecera de la tablet. Muestra contador y lista de avisos,
 independientemente de la mesa que esté viendo el mesero. Indica recoger el producto
-en cocina, segundo piso. Permite marcarlo como leído o abrir la mesa; si hay un
+en cocina. Permite marcarlo como leído o abrir la mesa; si hay un
 carrito sin enviar, conserva la confirmación antes de cambiar de mesa.
 
 - `GET /api/notificaciones`: devuelve `{ notificaciones, no_leidas }`, hasta 100

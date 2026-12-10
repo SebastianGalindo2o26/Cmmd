@@ -101,7 +101,7 @@ try {
   assert.equal(await kitchen.evaluate(`/Empezar|Marcar listo|Entregar/.test(document.querySelector('.orders-grid').textContent)`), false);
   await kitchen.evaluate(`document.querySelector('.item-action button').click()`);
   await sender.until(`document.querySelector('.notification-count')?.textContent === '1'`);
-  assert.equal(await sender.evaluate(`document.querySelector('.notice.success')?.textContent.includes('Recoge en cocina, segundo piso')`), true);
+  assert.equal(await sender.evaluate(`document.querySelector('.notice.success')?.textContent.includes('Recoge en cocina.')`), true);
   assert.equal(await sender.evaluate(`document.querySelector('.topbar h1').textContent`), 'Mesa 2', 'Llega el aviso sin cambiar la mesa actual');
   assert.equal(await sender.evaluate(`document.querySelectorAll('.cart-item').length`), 1, 'La notificación conserva el carrito de otra mesa');
   assert.equal(await original.evaluate(`document.querySelector('.notification-count') === null`), true, 'No avisa al propietario si otro mesero envió esa ronda');
@@ -120,7 +120,7 @@ try {
   await sender.call('Page.reload');
   await sender.until(`document.querySelector('.notification-count')?.textContent === '1'`);
   await sender.evaluate(`document.querySelector('[aria-label="Notificaciones de cocina"]').click()`);
-  await sender.until(`document.querySelector('.kitchen-notification')?.textContent.includes('segundo piso')`);
+  await sender.until(`document.querySelector('.kitchen-notification')?.textContent.includes('Listo para recoger en cocina')`);
   assert.equal(await sender.evaluate(`document.querySelector('.kitchen-notification').textContent.includes('2 × Pollo a la plancha')`), true);
   for (const width of [320, 390, 768, 1024]) {
     await sender.call('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: width < 650 });
