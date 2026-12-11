@@ -3,6 +3,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve, join } from 'node:path';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { mkdir, writeFile } from 'node:fs/promises';
 import express from 'express';
 import { launchBrowser as demoBrowser } from './browser-session.mjs';
 const source = process.env.DEMO_PACKAGE_DIR
@@ -29,6 +30,12 @@ server.listen(0, '127.0.0.1'); await once(server, 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;
 const browsers = [];
 const state = () => repository.snapshot().state;
+async function capture(browser, name) {
+  const directory = fileURLToPath(new URL('../../artifacts/appearance/', import.meta.url));
+  await mkdir(directory, { recursive: true });
+  const { data } = await browser.call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+  await writeFile(join(directory, `${name}.png`), Buffer.from(data, 'base64'));
+}
 async function width(browser, size) {
   await browser.call('Emulation.setDeviceMetricsOverride', { width: size, height: 900, deviceScaleFactor: 1, mobile: size < 650 });
   assert.equal(await browser.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `Desbordamiento a ${size}px`);
@@ -74,13 +81,32 @@ try {
   await tablet.evaluate(`localStorage.setItem('ccmm_demo_pos_auth_user', JSON.stringify({ id: 5, nombre: 'Segundo Mesero Demo', usuario: 'mesero2_demo', rol: 'mesero', activo: true }))`);
   await tablet.navigate(`${origin}/tablet/`);
   await tablet.until(`document.querySelectorAll('.table-button').length === 8`);
+  assert.equal(await tablet.evaluate(`document.documentElement.dataset.theme`), 'light');
+  assert.equal(await tablet.evaluate(`getComputedStyle(document.body).backgroundColor`), 'rgb(220, 225, 231)');
+  await capture(tablet, 'tablet-gris');
   await tablet.evaluate(`document.querySelector('.account-trigger').click()`);
   await tablet.until(`document.querySelector('.account-summary strong')?.textContent === 'Segundo Mesero Demo'`);
+  await tablet.click('Oscuro');
+  await tablet.until(`document.documentElement.dataset.theme === 'dark' && document.querySelector('.theme-option[aria-pressed="true"]').textContent === 'Oscuro'`);
+  assert.equal(await tablet.evaluate(`getComputedStyle(document.querySelector('.search-field input')).backgroundColor`), 'rgb(227, 231, 236)', 'Los campos siguen claros en modo oscuro');
+  assert.equal(await tablet.evaluate(`getComputedStyle(document.querySelector('.search-field input')).color`), 'rgb(32, 42, 53)');
   await tablet.evaluate(`document.querySelector('.account-trigger').click()`);
+  await capture(tablet, 'tablet-oscuro');
   await owner.navigate(`${origin}/tablet/`);
   await owner.until(`document.querySelectorAll('.table-button').length === 8`);
   await kitchen.navigate(`${origin}/kds/`);
   await kitchen.until(`document.querySelectorAll('.order-card').length === 2`);
+  assert.equal(await kitchen.evaluate(`document.documentElement.dataset.theme`), 'dark', 'Cocina comienza en oscuro si no se eligió apariencia');
+  await width(kitchen, 1280);
+  await capture(kitchen, 'cocina-oscuro');
+  await kitchen.evaluate(`document.querySelector('.account-trigger').click()`);
+  await kitchen.click('Gris claro');
+  await kitchen.until(`document.documentElement.dataset.theme === 'light'`);
+  await kitchen.evaluate(`document.querySelector('.account-trigger').click()`);
+  await capture(kitchen, 'cocina-gris');
+  await kitchen.call('Page.reload');
+  await kitchen.until(`document.querySelectorAll('.order-card').length === 2 && document.documentElement.dataset.theme === 'light'`);
+  assert.equal(await owner.evaluate(`document.documentElement.dataset.theme`), 'light', 'La apariencia es propia de cada dispositivo');
   assert.equal(await kitchen.evaluate(`localStorage.getItem('device-probe')`), null, 'Los perfiles no comparten almacenamiento');
   await kitchen.evaluate(`localStorage.setItem('pos_auth_token','other-production-session')`);
   await width(tablet, 768);
@@ -104,6 +130,7 @@ try {
   const opened = await fetch(`${origin}/api/demo`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: '/mesas/1/abrir', method: 'POST', body: { usuario_id: 1 }, usuario_id: 1, generation: metadata.generation, idempotencyKey: 'owner-opens-table' }) });
   assert.equal(opened.status, 200);
   await addRound(tablet, 1);
+  await capture(tablet, 'tablet-oscuro');
   await kitchen.until(`document.querySelectorAll('.order-card').length === 3`);
   const order = state().orders.find((candidate) => candidate.mesa_id === 1 && candidate.estado === 'abierta');
   assert.equal(order.items[0].precio_unitario, '53.00');
@@ -115,6 +142,7 @@ try {
   assert.equal(await owner.evaluate(`document.querySelector('.notification-count') === null`), true, 'El propietario no recibe la ronda enviada por otro mesero');
   await tablet.call('Page.reload');
   await tablet.until(`document.querySelector('.notification-count')?.textContent === '1'`);
+  assert.equal(await tablet.evaluate(`document.documentElement.dataset.theme`), 'dark', 'Conserva el tema al recargar');
   await tablet.evaluate(`document.querySelector('.notification-bell').click()`);
   await tablet.until(`document.querySelector('.kitchen-notification')?.textContent.includes('Listo para recoger en cocina')`);
   for (const size of [320, 390, 768, 1280]) {
@@ -139,7 +167,11 @@ try {
   await kitchen.until(`document.querySelector('.admin-nav')`);
   await kitchen.evaluate(`document.querySelector('.account-trigger').click()`);
   await kitchen.until(`document.querySelector('.account-summary strong')?.textContent === 'Administrador Demo'`);
+  assert.equal(await kitchen.evaluate(`document.documentElement.dataset.theme`), 'light', 'Conserva la apariencia al pasar de cocina a administración');
+  await kitchen.click('Oscuro');
+  await kitchen.until(`document.documentElement.dataset.theme === 'dark'`);
   await kitchen.evaluate(`document.querySelector('.account-trigger').click()`);
+  await capture(kitchen, 'administracion-oscuro');
   await kitchen.click('Reportes');
   await kitchen.until(`document.body.textContent.includes('127.00')`);
   // Otra venta desde el iPad actualiza el reporte de la PC sin recargar.
@@ -154,6 +186,7 @@ try {
   await tablet.evaluate(`window.confirm = () => true; document.querySelector('.demo-reset').click()`);
   await tablet.until(`location.pathname === '/' && document.querySelector('.area-card')`);
   await kitchen.until(`document.querySelector('.product-admin-list') || document.querySelector('.product-form')`);
+  assert.equal(await kitchen.evaluate(`document.documentElement.dataset.theme`), 'dark', 'Reiniciar datos no cambia la apariencia');
   assert.equal(state().orders.length, 3);
   assert.equal(await tablet.evaluate(`localStorage.getItem('pos_auth_token')`), 'production-session');
   assert.equal(await kitchen.evaluate(`localStorage.getItem('pos_auth_token')`), 'other-production-session');
@@ -166,7 +199,7 @@ try {
   await tablet.click('Volver a intentar'); await tablet.until(`document.querySelectorAll('.table-button').length === 8`);
   for (const browser of browsers) assert.deepEqual(browser.exceptions, []);
   assert.ok(requests > 20);
-  console.log('Demo compartida: tres Chrome independientes verificaron mesas configurables, menús con carrito conservado, Listo directo, aviso solo al remitente, lectura y perfil junto a campana, cobro, reportes y reinicio remoto. HTTP real; repositorio en memoria. Anchos 320/390/768/1280 px.');
+  console.log('Demo compartida: tres Chrome verificaron apariencia gris/oscura, campos claros, preferencia por dispositivo tras recargar/cambiar de área/reiniciar; mesas, menús, carrito, cocina, avisos y cobro. HTTP real; repositorio en memoria. Capturas en artifacts/appearance/. Anchos 320/390/768/1280 px.');
 } finally {
   for (const browser of browsers) await browser.close();
   await new Promise((done) => server.close(done));

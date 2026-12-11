@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import './account-menu.css';
+import { AppearancePicker } from './AppearancePicker.jsx';
 
 const roleNames = { mesero: 'Mesero', cajero: 'Cajero', cocina: 'Cocina', admin: 'Administrador' };
 
@@ -21,6 +22,7 @@ export function AccountMenu({ user, onLogin, onLogout, disabled = false, childre
     {open && <section className="account-popover" aria-label="Mi cuenta">
       <div className="account-summary"><strong>{user?.nombre ?? user?.usuario ?? 'Sin sesión'}</strong>{user ? <small>@{user.usuario} · {roleNames[user.rol] ?? user.rol}</small> : <small className="account-mode">Modo sin sesión</small>}</div>
       {children}
+      <AppearancePicker />
       <button className="account-action" type="button" disabled={disabled} onClick={() => { setOpen(false); if (user) onLogout(); else onLogin(); }}>{user ? 'Cerrar sesión' : 'Iniciar sesión'}</button>
     </section>}
   </div>;

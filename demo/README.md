@@ -1,5 +1,10 @@
 # Demostración compartida para Vercel
 
+La demo permite elegir **Gris claro / Oscuro** desde **Perfil → Apariencia**.
+La elección se guarda en cada dispositivo y los campos para escribir permanecen
+claros. Tablet, Administración y KDS comparten la preferencia de ese navegador.
+Detalles y comprobaciones: [apariencia-demo.md](../docs/apariencia-demo.md).
+
 La rama `demo` permite probar el flujo desde **iPad, PC y otros dispositivos**.
 Tablet, cocina y administración usan la misma base de datos ficticios y se
 actualizan aproximadamente cada dos segundos mientras están visibles. Todos

@@ -3,12 +3,12 @@
 .kds-header .operator-account { top: 0; right: 0; }
 .operator-account .account-trigger { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 1px solid #6c7b70; border-radius: 50%; color: #fff; background: #2c4032; cursor: pointer; }
 .account-trigger:focus-visible, .account-action:focus-visible { outline: 3px solid #f2b24f; outline-offset: 3px; }
-.account-popover { position: absolute; top: calc(100% + 10px); right: 0; width: min(300px, calc(100vw - 32px)); padding: 18px; border: 1px solid #d6d0c3; border-radius: 16px; color: #17211b; background: #fffdf8; box-shadow: 0 18px 50px #0004; font: 14px/1.5 Inter, ui-sans-serif, system-ui, sans-serif; }
-.account-summary { display: grid; gap: 5px; padding-bottom: 15px; margin-bottom: 12px; border-bottom: 1px solid #e7e1d5; overflow-wrap: anywhere; }
+.account-popover { position: absolute; top: calc(100% + 10px); right: 0; width: min(300px, calc(100vw - 32px)); padding: 18px; border: 1px solid var(--border); border-radius: 16px; color: var(--text); background: var(--surface); box-shadow: 0 18px 50px #0004; font: 14px/1.5 Inter, ui-sans-serif, system-ui, sans-serif; }
+.account-summary { display: grid; gap: 5px; padding-bottom: 15px; margin-bottom: 12px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .account-summary strong { font-size: 1rem; }
-.account-summary small { color: #69756c; }
-.account-popover .account-action { width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid #d6d0c3; border-radius: 10px; color: #17211b; background: #eee9de; font: inherit; font-weight: 800; cursor: pointer; }
+.account-summary small { color: var(--muted); }
+.account-popover .account-action { width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); background: var(--surface-muted); font: inherit; font-weight: 800; cursor: pointer; }
 .account-field { display: grid; gap: 6px; margin: 0 0 14px; font-size: .8rem; font-weight: 700; }
-.account-field input { width: 100%; min-height: 42px; padding: 9px 12px; border: 1px solid #d6d0c3; border-radius: 9px; color: #17211b; background: #fff; font: inherit; }
+.account-field input { width: 100%; min-height: 42px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 9px; color: var(--text); background: var(--surface); font: inherit; }
 @media (max-width: 650px) { .topbar.has-account-menu { padding-right: 16px; } .topbar.has-account-menu > div:first-child { padding-right: 64px; } .topbar .operator-account { top: 16px; right: 16px; } }
 @media (max-width: 760px) { .admin-header.has-account-menu { padding-right: 19px; } .admin-header.has-account-menu > div:first-child { padding-right: 64px; } }

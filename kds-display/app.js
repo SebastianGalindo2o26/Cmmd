@@ -1,8 +1,10 @@
 import Alpine from 'alpinejs';
 import { io } from 'socket.io-client';
 import '../shared/account-menu.css';
+import { initTheme, getTheme, setTheme } from '../shared/theme.js';
 import { isDemo, demoApi, createDemoSocket, installDemoUi, sessionKey } from '../shared/demo/client.js';
 
+initTheme('dark');
 installDemoUi();
 
 const apiBase = import.meta.env.VITE_API_URL || '/api';
@@ -37,6 +39,8 @@ Alpine.data('kds', () => ({
   session: null,
   loginOpen: false,
   accountOpen: false,
+  theme: getTheme(),
+  chooseTheme(value) { this.theme = setTheme(value); },
   loginForm: { usuario: '', password: '' },
   loginBusy: false,
   loading: true,
