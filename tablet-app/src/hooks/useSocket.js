@@ -30,6 +30,7 @@ export function useSocket(handlers, { token, userId, onAuthRequired, enabled = t
     for (const event of [
       'conexion_lista',
       'mesa_actualizada',
+      'catalogo_actualizado',
       'orden_actualizada',
       'item_estado_cambiado',
       'pago_registrado',

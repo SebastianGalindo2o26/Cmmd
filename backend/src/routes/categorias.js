@@ -31,6 +31,7 @@ categoriasRouter.post('/', requireRoleIfEnabled('admin'), async (req, res) => {
     );
     return result.rows[0];
   });
+  req.app.get('io')?.to('tablet').emit('catalogo_actualizado', {});
   res.status(201).json(row);
 });
 
@@ -48,6 +49,7 @@ categoriasRouter.put('/:id', requireRoleIfEnabled('admin'), async (req, res) => 
     if (result.rowCount === 0) throw notFound('Categoría');
     return result.rows[0];
   });
+  req.app.get('io')?.to('tablet').emit('catalogo_actualizado', {});
   res.json(row);
 });
 
@@ -57,5 +59,6 @@ categoriasRouter.delete('/:id', requireRoleIfEnabled('admin'), async (req, res) 
     const result = await client.query('DELETE FROM categorias WHERE id = $1', [id]);
     if (result.rowCount === 0) throw notFound('Categoría');
   });
+  req.app.get('io')?.to('tablet').emit('catalogo_actualizado', {});
   res.status(204).end();
 });

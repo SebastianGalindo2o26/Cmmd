@@ -1,5 +1,6 @@
 localResources:
   collections:
+    - ../postman/collections/mesas-menus
     - ../docs/postman/POS-Restaurante.postman_collection.json
     - ../postman/collections/operacion
     - ../postman/collections/cocina-lista

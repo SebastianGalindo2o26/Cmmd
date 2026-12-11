@@ -99,7 +99,8 @@ operacionRouter.post('/ordenes/:id/pagos/:pagoId/anular', admin, async (req, res
       if (shift.rows[0].cerrado_at) throw new HttpError(409, 'El pago pertenece a un turno cerrado');
     }
     if (order.estado === 'pagada') {
-      const table = await client.query('SELECT estado FROM mesas WHERE id=$1 FOR UPDATE', [order.mesa_id]);
+      const table = await client.query('SELECT estado, activo FROM mesas WHERE id=$1 FOR UPDATE', [order.mesa_id]);
+      if (table.rows[0].activo === false) throw new HttpError(409, 'Reactiva la mesa antes de reabrir esta cuenta');
       if (table.rows[0].estado !== 'libre') throw new HttpError(409, 'La mesa esta ocupada por otra cuenta; no se puede reabrir');
       await client.query("UPDATE mesas SET estado='ocupada' WHERE id=$1", [order.mesa_id]);
       await client.query("UPDATE ordenes SET estado='abierta',fecha_cierre=NULL WHERE id=$1", [id]);
@@ -119,7 +120,7 @@ operacionRouter.post('/ordenes/:id/mover', caja, async (req, res) => {
     const order = await lockOrder(client, id);
     assertOpen(order);
     if (order.mesa_id === mesaId) throw new HttpError(409, 'La cuenta ya esta en esa mesa');
-    const table = await client.query('SELECT * FROM mesas WHERE id=$1 FOR UPDATE', [mesaId]);
+    const table = await client.query('SELECT * FROM mesas WHERE id=$1 AND activo = true FOR UPDATE', [mesaId]);
     if (!table.rows[0]) throw notFound('Mesa');
     if (table.rows[0].estado !== 'libre') throw new HttpError(409, 'La mesa destino esta ocupada');
     await kitchenNotice(client, order, 'CAMBIO DE MESA', `${motivo}. Nueva mesa: ${table.rows[0].numero}`);

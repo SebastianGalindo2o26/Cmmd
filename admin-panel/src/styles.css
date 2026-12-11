@@ -22,6 +22,12 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .ghost-button, .secondary-button { border: 1px solid #d9d5ca; border-radius: 10px; padding: 10px 13px; color: #243228; background: #fff; font-weight: 750; }
 .ghost-button { border-color: #55645a; color: #fff; background: transparent; }
 .primary { border: 0; border-radius: 10px; padding: 11px 15px; color: #fff; background: #bc682f; font-weight: 850; }
+.table-create-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 20px 0; }
+.table-create-form label { display: grid; gap: 6px; font-weight: 750; }
+.table-create-form input { width: min(220px, 100%); min-height: 44px; padding: 9px 12px; border: 1px solid #d8d3c7; border-radius: 10px; }
+.tables-admin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 12px; }
+.table-admin-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px; border: 1px solid #ded9ce; border-radius: 14px; }
+.table-admin-card h3 { margin: 0 0 6px; }
 .notice { display: flex; justify-content: space-between; gap: 15px; margin: 14px 0; padding: 13px 16px; border-radius: 12px; }
 .notice.success { color: #174f29; background: #ddf1e2; }
 .notice.error { color: #7b2d21; background: #f9ded9; }
