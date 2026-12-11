@@ -1,0 +1,10 @@
+$kind: collection
+name: Mesas y menús
+description: Lecturas y validaciones sin modificar datos; API normal local o de prueba.
+variables:
+  base_url: 'http://127.0.0.1:3000'
+  token: ''
+auth:
+  type: bearer
+  credentials:
+    token: '{{token}}'

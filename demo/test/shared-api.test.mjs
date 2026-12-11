@@ -78,6 +78,19 @@ test('API compartida: peticiones de dispositivos independientes conservan los ca
       assert.equal((await api(`/ordenes/${order.id}`)).data.result.pagos.length, 1);
       assert.equal((await api('/mesas', undefined, {}, second.url)).data.result[0].estado, 'libre');
     });
+    await t.test('gestión de mesas y filtros de menú entre dispositivos', async () => {
+      const before = (await api(`/ordenes/${order.id}`)).data.result;
+      assert.equal((await api('/mesas/1', undefined, { method: 'DELETE' }, second.url)).status, 200);
+      assert.equal((await api('/mesas')).data.result.some((table) => table.id === 1), false);
+      assert.deepEqual((await api(`/ordenes/${order.id}`)).data.result, before);
+      assert.equal((await api('/mesas', { numero: 1 })).data.result.id, 1);
+      assert.equal((await api('/mesas/2', undefined, { method: 'DELETE' })).status, 409);
+      const breakfast = (await api('/productos?menu=desayuno', undefined, {}, second.url)).data.result;
+      assert.ok(breakfast.length > 0);
+      assert.ok(breakfast.every((product) => product.menus.includes('desayuno')));
+      assert.equal((await api('/productos?menu=otro')).status, 400);
+      assert.equal((await api('/productos', { nombre: 'No válido', precio: 5, menus: [] })).status, 400);
+    });
     await t.test('un rechazo conserva la revisión y no escribe cambios', async () => {
       const before = await (await fetch(first.url)).json();
       assert.equal((await api('/mesas/2/abrir', { usuario_id: 2 })).status, 409);

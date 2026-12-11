@@ -4,6 +4,8 @@ import { clearSession, getToken, getUser, saveSession } from './auth.js';
 import { PaymentDialog, PaymentReceipt } from './components/PaymentDialog.jsx';
 import { KitchenNotifications } from './components/KitchenNotifications.jsx';
 import { AccountMenu } from '../../shared/AccountMenu.jsx';
+import { MenuSelector } from '../../shared/MenuSelector.jsx';
+import { DEFAULT_MENU, inMenu } from '../../shared/menus.js';
 import { useSocket } from './hooks/useSocket.js';
 import { enqueue, listPending, pendingCount, removePending } from './offlineQueue.js';
 import { isDemo, sessionKey } from '../../shared/demo/client.js';
@@ -33,6 +35,7 @@ function App() {
   const [products, setProducts] = useState([]);
   const [modifiers, setModifiers] = useState([]);
   const [categoryId, setCategoryId] = useState(null);
+  const [menuId, setMenuId] = useState(DEFAULT_MENU);
   const [search, setSearch] = useState('');
   const [order, setOrder] = useState(null);
   const [cart, setCart] = useState([]);
@@ -167,7 +170,7 @@ function App() {
     if (!workspaceAllowed) return;
     function refresh() {
       if (document.visibilityState !== 'visible' || !navigator.onLine) return;
-      loadTables().catch(handleError);
+      loadInitial();
       if (order?.id) loadOrder(order.id).catch(handleError);
     }
     window.addEventListener('focus', refresh);
@@ -186,6 +189,7 @@ function App() {
       loadInitial();
       if (order?.id) loadOrder(order.id).catch(handleError);
     },
+    catalogo_actualizado: () => loadInitial(),
     operacion_actualizada: async (payload) => {
       setKitchenNotificationRevision((revision) => revision + 1);
       try {
@@ -204,7 +208,7 @@ function App() {
     },
     conexion_lista: () => {
       setKitchenNotificationRevision((revision) => revision + 1);
-      loadTables().catch(handleError);
+      loadInitial();
       if (order?.id) loadOrder(order.id).catch(handleError);
     },
     mesa_actualizada: (payload) => {
@@ -251,13 +255,20 @@ function App() {
     onAuthRequired: () => handleError({ status: 401 }),
   });
 
+  const menuProducts = useMemo(() => products.filter((product) => inMenu(product, menuId)), [products, menuId]);
+  const menuCategories = useMemo(() => {
+    const list = categories.filter((category) => menuProducts.some((product) => product.categoria_id === category.id));
+    if (menuProducts.some((product) => product.categoria_id === null)) list.push({ id: null, nombre: 'Sin categoría' });
+    return list;
+  }, [categories, menuProducts]);
+  const selectedCategoryId = menuCategories.some((category) => category.id === categoryId) ? categoryId : menuCategories[0]?.id ?? null;
   const visibleProducts = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
-    return products.filter((product) => (
-      product.categoria_id === categoryId
+    return menuProducts.filter((product) => (
+      product.categoria_id === selectedCategoryId
       && (!query || `${product.nombre} ${product.descripcion ?? ''}`.toLocaleLowerCase().includes(query))
     ));
-  }, [products, categoryId, search]);
+  }, [menuProducts, selectedCategoryId, search]);
 
   const cartTotal = useMemo(
     () => cart.reduce((total, item) => total + Number(item.precio) * item.cantidad, 0),
@@ -728,13 +739,14 @@ function App() {
         ))}
       </section>
 
+      <MenuSelector value={menuId} onChange={(value) => { setMenuId(value); setCategoryId(null); setSearch(''); }} />
       <section className={`workspace ${!order ? 'disabled' : ''}`}>
         <nav className="categories" aria-label="Categorías">
           <h2>Categorías</h2>
-          {categories.map((category) => (
+          {menuCategories.map((category) => (
             <button
-              key={category.id}
-              className={category.id === categoryId ? 'active' : ''}
+              key={category.id ?? 'sin-categoria'}
+              className={category.id === selectedCategoryId ? 'active' : ''}
               onClick={() => setCategoryId(category.id)}
             >
               {category.nombre}
@@ -746,7 +758,7 @@ function App() {
           <div className="section-heading product-heading">
             <div>
               <p className="eyebrow">MENÚ</p>
-              <h2>{categories.find((item) => item.id === categoryId)?.nombre ?? 'Productos'}</h2>
+              <h2>{menuCategories.find((item) => item.id === selectedCategoryId)?.nombre ?? 'Productos'}</h2>
             </div>
             <div className="search-field">
               <span className="sr-only">Buscar producto</span>
@@ -762,7 +774,7 @@ function App() {
                 <span>{money(product.precio)}</span>
               </button>
             ))}
-            {!visibleProducts.length && <p className="empty">No hay productos que coincidan con la búsqueda.</p>}
+            {!visibleProducts.length && <p className="empty">{menuProducts.length ? 'No hay productos que coincidan con la búsqueda.' : 'Este menú todavía no tiene productos. Asígnalos desde Administración.'}</p>}
           </div>
         </section>
 

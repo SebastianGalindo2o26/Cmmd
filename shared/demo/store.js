@@ -26,14 +26,16 @@ export function seedDemo(now = Date.now()) {
     ['Té frío', 'Té de la casa con limón.', 16, 3],
     ['Pastel de chocolate', 'Una porción para terminar bien.', 28, 4],
     ['Flan de la casa', 'Flan casero con caramelo.', 24, 4],
-  ].map(([nombre, descripcion, precio, categoria_id], index) => ({ id: index + 1, nombre, descripcion, precio: precio.toFixed(2), categoria_id, activo: true, imagen_url: null }));
+    ['Desayuno chapín', 'Huevos, frijoles, plátano y tortillas.', 35, 2],
+    ['Panqueques', 'Panqueques con fruta y miel.', 28, 2],
+  ].map(([nombre, descripcion, precio, categoria_id], index) => ({ id: index + 1, nombre, descripcion, precio: precio.toFixed(2), categoria_id, activo: true, imagen_url: null, menus: index >= 12 ? ['desayuno'] : categoria_id === 3 ? ['desayuno', 'almuerzo_cena'] : ['almuerzo_cena'] }));
   const users = ['admin', 'mesero', 'cocina', 'cajero'].map((rol, index) => ({ id: index + 1, nombre: `${{ admin: 'Administrador', mesero: 'Mesero', cocina: 'Cocina', cajero: 'Cajero' }[rol]} Demo`, usuario: `${rol}_demo`, rol, activo: true }));
   users.push({ id: 5, nombre: 'Segundo Mesero Demo', usuario: 'mesero2_demo', rol: 'mesero', activo: true });
   const modifiers = [{ id: 1, producto_id: 4, nombre: 'Extra queso', precio_extra: '5.00', activo: true }, { id: 2, producto_id: 4, nombre: 'Extra tocino', precio_extra: '8.00', activo: true }, { id: 3, producto_id: 5, nombre: 'Extra aguacate', precio_extra: '7.00', activo: true }];
   const item = (id, producto_id, cantidad, estado, minutes, notas = '') => ({ id, producto_id, cantidad, precio_unitario: products[producto_id - 1].precio, producto_nombre: products[producto_id - 1].nombre, notas, modificadores: [], estado, enviado_cocina_at: stamp(minutes), anulado_at: null });
   return {
     version: 1, sequence: 100, folio: 42, categories, products, users, modifiers,
-    tables: Array.from({ length: 8 }, (_, index) => ({ id: index + 1, numero: index + 1 })),
+    tables: Array.from({ length: 8 }, (_, index) => ({ id: index + 1, numero: index + 1, activo: true })),
     orders: [
       { id: 1, mesa_id: 2, usuario_id: 2, estado: 'abierta', fecha_apertura: stamp(8), fecha_cierre: null, correlativo: null, fecha_correlativo: null, items: [item(1, 4, 1, 'preparando', 8, 'Sin cebolla'), item(2, 7, 2, 'listo', 8)], pagos: [] },
       { id: 2, mesa_id: 5, usuario_id: 2, estado: 'abierta', fecha_apertura: stamp(3), fecha_cierre: null, correlativo: null, fecha_correlativo: null, items: [item(3, 5, 2, 'pendiente', 3)], pagos: [] },
@@ -51,6 +53,13 @@ export function createDemoStore({ storage, emit = () => {}, now = Date.now }) {
     try { state = JSON.parse(storage.getItem(DEMO_STATE_KEY)); } catch { /* Recuperar datos de demo dañados. */ }
     if (state?.version !== 1) { state = seedDemo(now()); storage.setItem(DEMO_STATE_KEY, JSON.stringify(state)); }
     // Actualiza datos ya guardados sin borrar cuentas ni reiniciar la demo.
+    let changed = false;
+    for (const table of state.tables) {
+      if (table.activo === undefined) { table.activo = true; changed = true; }
+    }
+    for (const product of state.products) {
+      if (product.menus === undefined) { product.menus = ['almuerzo_cena']; changed = true; }
+    }
     if (!Array.isArray(state.notifications)) {
       state.notifications = [];
       for (const order of state.orders) {
@@ -62,8 +71,9 @@ export function createDemoStore({ storage, emit = () => {}, now = Date.now }) {
           }
         }
       }
-      storage.setItem(DEMO_STATE_KEY, JSON.stringify(state));
+      changed = true;
     }
+    if (changed) storage.setItem(DEMO_STATE_KEY, JSON.stringify(state));
     return state;
   }
   function reset() { storage.setItem(DEMO_STATE_KEY, JSON.stringify(seedDemo(now()))); emit('demo_reiniciada', {}); }
@@ -89,7 +99,7 @@ export function createDemoStore({ storage, emit = () => {}, now = Date.now }) {
     const open = (order) => { if (order.estado !== 'abierta') fail('La cuenta debe estar abierta.'); };
     const paid = (order) => order.pagos.filter((payment) => !payment.anulado_at).reduce((sum, payment) => sum + cents(payment.monto), 0);
     const total = (order) => order.items.filter((item) => !item.anulado_at).reduce((sum, item) => sum + cents(item.precio_unitario) * item.cantidad, 0);
-    const tableOrders = () => state.tables.map((table) => {
+    const tableOrders = () => state.tables.filter((table) => table.activo).map((table) => {
       const order = state.orders.find((candidate) => candidate.mesa_id === table.id && candidate.estado === 'abierta');
       return { ...table, estado: order ? 'ocupada' : 'libre', orden_abierta_id: order?.id ?? null };
     });
@@ -134,9 +144,19 @@ export function createDemoStore({ storage, emit = () => {}, now = Date.now }) {
       notify('notificacion_leida', result);
     } else if (route === '/mesas' && method === 'GET') result = tableOrders();
     else if (route === '/mesas' && method === 'POST') {
-      if (!Number.isInteger(body.numero) || body.numero < 1) fail('Número de mesa inválido.', 400);
-      if (state.tables.some((table) => table.numero === body.numero)) fail('La mesa ya existe.');
-      result = { id: nextId(), numero: body.numero }; state.tables.push(result);
+      if (!Number.isInteger(body.numero) || body.numero < 1 || body.numero > 2147483647) fail('Número de mesa inválido.', 400);
+      let table = state.tables.find((table) => table.numero === body.numero);
+      if (table?.activo) fail('La mesa ya existe.');
+      if (table) table.activo = true;
+      else { table = { id: nextId(), numero: body.numero, activo: true }; state.tables.push(table); }
+      result = { ...table, estado: 'libre', orden_abierta_id: null };
+      notify('mesa_actualizada', { mesa_id: table.id });
+      audit('agregar_mesa_demo', table.id);
+    } else if (parts[0] === 'mesas' && parts.length === 2 && method === 'DELETE') {
+      const table = find(state.tables, parts[1], 'Mesa');
+      if (state.orders.some((order) => order.mesa_id === table.id && order.estado === 'abierta')) fail('No se puede quitar una mesa con cuenta abierta.');
+      table.activo = false; result = null;
+      notify('mesa_actualizada', { mesa_id: table.id }); audit('retirar_mesa_demo', table.id);
     } else if (parts[0] === 'mesas' && parts[2] === 'abrir' && method === 'POST') {
       const table = find(tableOrders(), parts[1], 'Mesa');
       if (table.orden_abierta_id) fail('La mesa ya está ocupada.');
@@ -148,8 +168,12 @@ export function createDemoStore({ storage, emit = () => {}, now = Date.now }) {
       const collection = { categorias: 'categories', productos: 'products', modificadores: 'modifiers', usuarios: 'users' }[parts[0]];
       const list = state[collection];
       if (method === 'GET') {
+        const menu = url.searchParams.get('menu');
+        if (collection === 'products' && menu !== null && !['desayuno', 'almuerzo_cena'].includes(menu)) fail('Menú inválido.', 400);
         result = list.filter((record) => (!url.searchParams.has('activo') || record.activo === (url.searchParams.get('activo') === 'true')) && (!url.searchParams.has('producto_id') || record.producto_id === Number(url.searchParams.get('producto_id'))));
+        if (collection === 'products' && menu) result = result.filter((product) => product.menus.includes(menu));
         result = result.map((record) => ({ ...record, categoria_nombre: state.categories.find((category) => category.id === record.categoria_id)?.nombre ?? null }));
+        if (collection === 'products' && parts.length === 2) result = find(result, parts[1], 'Producto');
       } else if (method === 'DELETE') {
         const record = find(list, parts[1]);
         if (collection === 'categories') {
@@ -159,16 +183,23 @@ export function createDemoStore({ storage, emit = () => {}, now = Date.now }) {
         result = null;
       } else if (method === 'POST' || method === 'PUT') {
         if (!String(body.nombre ?? '').trim()) fail('Ingresa un nombre.', 400);
-        const fields = { categories: ['nombre', 'orden'], products: ['nombre', 'descripcion', 'categoria_id', 'activo'], modifiers: ['nombre', 'producto_id', 'activo'], users: ['nombre', 'usuario', 'rol', 'activo'] }[collection];
+        const fields = { categories: ['nombre', 'orden'], products: ['nombre', 'descripcion', 'categoria_id', 'activo', 'menus'], modifiers: ['nombre', 'producto_id', 'activo'], users: ['nombre', 'usuario', 'rol', 'activo'] }[collection];
         const values = Object.fromEntries(fields.filter((field) => body[field] !== undefined).map((field) => [field, body[field]]));
         // La demo nunca conserva contraseñas escritas por visitantes.
-        if (collection === 'products') values.precio = money(amount(body.precio, true));
+        if (collection === 'products') {
+          values.precio = money(amount(body.precio, true));
+          if (body.menus !== undefined && (!Array.isArray(body.menus) || !body.menus.length || body.menus.length > 2 || new Set(body.menus).size !== body.menus.length || body.menus.some((menu) => !['desayuno', 'almuerzo_cena'].includes(menu)))) fail('Selecciona uno o ambos menús válidos.', 400);
+          if (method === 'POST') values.menus ??= ['almuerzo_cena'];
+        }
         if (collection === 'modifiers') { find(state.products, body.producto_id, 'Producto'); values.precio_extra = money(amount(body.precio_extra, true)); }
         if (collection === 'users' && list.some((user) => user.usuario === body.usuario && user.id !== Number(parts[1]))) fail('El usuario ya existe.');
         if (method === 'POST') { result = { id: nextId(), activo: true, ...values }; list.push(result); }
         else { result = find(list, parts[1]); Object.assign(result, values); }
       } else fail('Esta acción no está disponible en la demo.', 405);
-      if (write) audit(`demo_${method.toLowerCase()}_${parts[0]}`, result?.id ?? parts[1]);
+      if (write) {
+        audit(`demo_${method.toLowerCase()}_${parts[0]}`, result?.id ?? parts[1]);
+        if (['products', 'categories'].includes(collection)) notify('catalogo_actualizado', {});
+      }
     } else if (route === '/ordenes/cocina/activas') {
       result = state.orders.filter((order) => order.estado === 'abierta').map(detail).map((order) => ({ ...order, items: order.items.filter((item) => item.enviado_cocina_at && !item.anulado_at) })).filter((order) => order.items.length);
     } else if (parts[0] === 'ordenes' && parts[1] === 'dia') result = state.orders.filter((order) => order.fecha_correlativo === parts[2]).map(detail);
@@ -267,6 +298,7 @@ export function createDemoStore({ storage, emit = () => {}, now = Date.now }) {
           if (payment.anulado_at || !['pagada', 'abierta'].includes(order.estado)) fail('Este pago no puede corregirse.');
           if (payment.turno_id && find(state.shifts, payment.turno_id).cerrado_at) fail('El turno del pago ya está cerrado.');
           if (state.orders.some((candidate) => candidate.id !== order.id && candidate.mesa_id === order.mesa_id && candidate.estado === 'abierta')) fail('La mesa está ocupada por otra cuenta.');
+          if (!find(state.tables, order.mesa_id, 'Mesa').activo) fail('Reactiva la mesa antes de reabrir esta cuenta.');
           payment.anulado_at = stamp(); payment.anulacion_motivo = body.motivo; order.estado = 'abierta'; order.fecha_cierre = null;
         } else {
           open(order);

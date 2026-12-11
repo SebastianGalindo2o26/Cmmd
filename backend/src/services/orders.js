@@ -6,7 +6,7 @@ export async function createOrder({ mesaId, usuarioId }) {
   return withTransaction(async (client) => {
     await lockOperations(client);
     const mesaResult = await client.query(
-      'SELECT id, numero, estado FROM mesas WHERE id = $1 FOR UPDATE',
+      'SELECT id, numero, estado FROM mesas WHERE id = $1 AND activo = true FOR UPDATE',
       [mesaId],
     );
     const mesa = mesaResult.rows[0];

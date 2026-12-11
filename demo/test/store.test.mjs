@@ -15,7 +15,7 @@ function setup() {
 
 test('los ejemplos están completos y aislados de la sesión real', () => {
   const { call, data, store } = setup();
-  assert.equal(call('/productos').length, 12);
+  assert.equal(call('/productos').length, 14);
   assert.equal(call('/mesas').filter((table) => table.estado === 'libre').length, 6);
   assert.equal(call('/ordenes/cocina/activas').length, 2);
   assert.equal(call('/auth/config').auth_required, false);
@@ -142,6 +142,46 @@ test('datos anteriores incorporan avisos sin borrar órdenes ni duplicarlos al r
   assert.equal(notifications.notificaciones[0].item_id, 2);
   assert.deepEqual(call('/notificaciones?usuario_id=2'), notifications);
   assert.equal(store.snapshot().orders.length, old.orders.length);
+});
+
+test('retirar mesas conserva ventas y reactivar permite volver a usarlas', () => {
+  const { call, store, open } = setup();
+  const history = structuredClone(store.snapshot().orders);
+  store.request('/mesas/1', { method: 'DELETE' });
+  assert.equal(call('/mesas').some((table) => table.id === 1), false);
+  assert.equal(call('/ordenes/3').mesa_numero, 1);
+  assert.deepEqual(store.snapshot().orders, history);
+  assert.throws(() => open(1), (error) => error.status === 404);
+  assert.throws(() => call('/operacion/ordenes/3/pagos/1/anular', { motivo: 'Reabrir venta' }), /Reactiva/);
+  assert.throws(() => store.request('/mesas/2', { method: 'DELETE' }), /cuenta abierta/);
+  store.request('/mesas/1', { method: 'DELETE' });
+  assert.equal(call('/mesas', { numero: 1 }).id, 1);
+  assert.throws(() => call('/mesas', { numero: 1 }), /existe/);
+  const added = call('/mesas', { numero: 9 });
+  assert.equal(call('/mesas').find((table) => table.id === added.id).numero, 9);
+  assert.throws(() => call('/mesas', { numero: 2147483648 }), (error) => error.status === 400);
+});
+
+test('productos por menú y cambios compatibles con datos anteriores', () => {
+  const { call, store, data } = setup();
+  assert.ok(call('/productos?menu=desayuno').some((product) => product.nombre === 'Desayuno chapín'));
+  assert.equal(call('/productos?menu=desayuno').some((product) => product.id === 4), false);
+  for (const menu of ['desayuno', 'almuerzo_cena']) assert.ok(call(`/productos?menu=${menu}`).some((product) => product.id === 8));
+  const product = { nombre: 'Huevos nuevos', precio: 20, categoria_id: 2, menus: ['desayuno'] };
+  const saved = call('/productos', product);
+  store.request(`/productos/${saved.id}`, { method: 'PUT', body: JSON.stringify({ nombre: product.nombre, precio: 22 }) });
+  assert.deepEqual(call(`/productos/${saved.id}`).menus, ['desayuno']);
+  for (const menus of [[], ['otro'], ['desayuno', 'desayuno']]) {
+    assert.throws(() => call('/productos', { ...product, menus }), (error) => error.status === 400);
+  }
+  assert.throws(() => call('/productos?menu=otro'), (error) => error.status === 400);
+  const old = store.snapshot();
+  old.products.forEach((product) => { delete product.menus; });
+  old.tables.forEach((table) => { delete table.activo; });
+  data.set(DEMO_STATE_KEY, JSON.stringify(old));
+  assert.equal(call('/mesas').length, old.tables.length);
+  assert.ok(call('/productos').every((product) => product.menus[0] === 'almuerzo_cena'));
+  assert.deepEqual(store.snapshot().orders, old.orders);
 });
 
 test('catálogo editable y usuarios de prueba sin contraseñas almacenadas', () => {

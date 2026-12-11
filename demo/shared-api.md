@@ -66,3 +66,20 @@ no es una credencial ni una barrera de seguridad de una demo pública.
 Los datos guardados antes de esta actualización incorporan los remitentes y avisos
 de productos listos sin reiniciar cuentas. Tablet, Administración y KDS usan la
 misma burbuja de perfil que main; en tablet la campana está a su izquierda.
+
+## Mesas y menús
+
+El transporte mantiene sus reglas; agrega las operaciones del contrato
+[Mesas y menús](../docs/mesas-menus.md), con rutas internas sin prefijo `/api`.
+Las respuestas HTTP del transporte siguen siendo 200 con `result` para el éxito,
+incluido `result: null` al retirar una mesa. Conserva errores 400/404/409.
+La demo es pública; no simula una autorización de administrador segura.
+
+Retirar una mesa oculta su registro activo y conserva las ventas. Agregar su
+número de nuevo reactiva el mismo id; mesas con cuentas abiertas se rechazan.
+Abrir, mover o reabrir una cuenta sobre una mesa retirada se rechaza.
+Los productos admiten `menus: ["desayuno", "almuerzo_cena"]` con uno o ambos
+valores, sin repeticiones; el query `menu` filtra la pertenencia. PUT sin el campo
+conserva la asignación y POST sin él utiliza Almuerzo/cena. Los datos anteriores
+se actualizan sin borrar cuentas: sus mesas quedan activas y sus productos en
+Almuerzo/cena. Las nuevas demos incluyen desayunos y bebidas en ambos menús.

@@ -46,10 +46,15 @@ async function addRound(tablet, mesa, extra = true) {
   }
   await tablet.evaluate(`document.querySelector('.modifier-dialog .primary').click()`);
   await tablet.until(`document.querySelector('.cart-item')`);
+  await tablet.click('Desayuno');
+  await tablet.until(`document.querySelector('.product-card')?.textContent.includes('Desayuno chapín')`);
+  assert.equal(await tablet.evaluate(`document.querySelector('.cart-item').textContent.includes('Hamburguesa clásica')`), true, 'Cambiar menú conserva la ronda');
+  await tablet.click('Almuerzo / cena');
   await tablet.click('Enviar a cocina');
   await tablet.until(`document.querySelector('.saved-item') && !document.querySelector('.cart-item')`);
 }
 async function pay(tablet) {
+  await tablet.until(`document.querySelector('.charge-button') && !document.querySelector('.charge-button').disabled`);
   await tablet.evaluate(`document.querySelector('.charge-button').click()`);
   await tablet.until(`document.querySelector('.payment-form')`);
   await tablet.click('Revisar pago');
@@ -80,6 +85,20 @@ try {
   await kitchen.evaluate(`localStorage.setItem('pos_auth_token','other-production-session')`);
   await width(tablet, 768);
   await width(kitchen, 1280);
+  await owner.navigate(`${origin}/admin/`);
+  await owner.until(`document.querySelector('.admin-nav')`);
+  await owner.click('Mesas');
+  await owner.until(`document.querySelectorAll('.table-admin-card').length === 8`);
+  assert.equal(await owner.evaluate(`document.querySelector('[aria-label="Quitar mesa 2"]').disabled`), true);
+  await owner.evaluate(`(() => { const input = document.querySelector('.table-create-form input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '9'); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await owner.click('Agregar mesa');
+  await tablet.until(`document.querySelectorAll('.table-button').length === 9`);
+  await owner.until(`document.querySelector('[aria-label="Quitar mesa 9"]')`);
+  await owner.evaluate(`window.confirm = () => true; document.querySelector('[aria-label="Quitar mesa 9"]').click()`);
+  await tablet.until(`document.querySelectorAll('.table-button').length === 8`);
+  assert.equal(state().tables.find((table) => table.numero === 9).activo, false);
+  await owner.navigate(`${origin}/tablet/`);
+  await owner.until(`document.querySelectorAll('.table-button').length === 8`);
   // La cuenta la abre otro operador; el aviso debe seguir al remitente de la ronda.
   const metadata = await (await fetch(`${origin}/api/demo`)).json();
   const opened = await fetch(`${origin}/api/demo`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: '/mesas/1/abrir', method: 'POST', body: { usuario_id: 1 }, usuario_id: 1, generation: metadata.generation, idempotencyKey: 'owner-opens-table' }) });
@@ -147,7 +166,7 @@ try {
   await tablet.click('Volver a intentar'); await tablet.until(`document.querySelectorAll('.table-button').length === 8`);
   for (const browser of browsers) assert.deepEqual(browser.exceptions, []);
   assert.ok(requests > 20);
-  console.log('Demo compartida: tres Chrome independientes verificaron Listo directo, aviso persistente solo al remitente, Ver mesa, lectura y perfil junto a campana, además de cobro, reportes, reinicio remoto y recuperación. HTTP real; repositorio de prueba en memoria. Anchos 320/390/768/1280 px.');
+  console.log('Demo compartida: tres Chrome independientes verificaron mesas configurables, menús con carrito conservado, Listo directo, aviso solo al remitente, lectura y perfil junto a campana, cobro, reportes y reinicio remoto. HTTP real; repositorio en memoria. Anchos 320/390/768/1280 px.');
 } finally {
   for (const browser of browsers) await browser.close();
   await new Promise((done) => server.close(done));

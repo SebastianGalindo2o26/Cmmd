@@ -25,6 +25,7 @@
     "test:operations": "node backend/integration/operations-flow.js",
     "test:tablet-ui": "node backend/integration/tablet-ui.js",
     "test:kitchen-notifications-ui": "node backend/integration/kitchen-notifications-ui.mjs",
+    "test:tables-menus-ui": "node backend/integration/tables-menus-ui.mjs",
     "test": "npm run test --workspaces --if-present"
   },
   "engines": {

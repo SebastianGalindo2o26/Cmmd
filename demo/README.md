@@ -119,7 +119,8 @@ el segundo mesero se puede crear desde Usuarios o aparece al reiniciar los ejemp
 
 ## Alcance
 
-- Ocho mesas, menú de doce productos, extras y comandas de ejemplo.
+- Ocho mesas iniciales configurables, catorce productos, menús de desayuno y
+  almuerzo/cena, extras y comandas de ejemplo.
 - Rondas, botón Listo en cocina, avisos por remitente, pagos simulados, catálogo, correcciones, caja,
   reportes y auditoría compartidos entre dispositivos.
 - Cambios serializados en una transacción con bloqueo de fila en PostgreSQL.
@@ -170,3 +171,19 @@ paquete portable y ambos recorridos de navegador fueron correctos. El recorrido
 demo usó tres perfiles independientes y se repitió contra el paquete portable;
 el modo normal comprobó JWT y Socket.io con una API de prueba. No se desplegó en
 Vercel ni se comprobó Neon real; la demo siguió usando el repositorio en memoria.
+
+Actualización del 11 de diciembre de 2026: Administración permite agregar y
+quitar mesas libres conservando las ventas. Al repetir un número retirado se
+reactiva su mesa. El selector Desayuno / Almuerzo-cena aparece sobre categorías
+en tablet y catálogo; cada producto puede asignarse a uno o ambos menús desde
+su formulario. Cambiar menú conserva el carrito. Los datos anteriores se adaptan
+sin reiniciar cuentas; sus productos permanecen en Almuerzo/cena. Los ejemplos
+nuevos incluyen dos desayunos y bebidas en ambos menús.
+
+Pasaron 33 pruebas del modo normal, 22 de la demo, 18 aserciones Postman del
+preview local, la compilación de ambos modos y la validación del paquete Vercel.
+Dos Chrome verificaron gestión de mesas, asignación de productos y carrito mixto
+con Socket.io real y API de prueba; tres Chrome probaron la demo con su API real
+y repositorio en memoria. No se ejecutó la migración en PostgreSQL real ni se
+desplegó Vercel. El modo normal requiere la migración 007; la API Vercel actualiza
+su estado ficticio automáticamente. Detalles: [mesas-menus.md](../docs/mesas-menus.md).

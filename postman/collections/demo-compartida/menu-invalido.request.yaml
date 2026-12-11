@@ -1,0 +1,13 @@
+$kind: http-request
+method: POST
+url: '{{base_url}}/api/demo'
+order: 2800
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"path":"/productos?menu=otro","method":"GET"}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Rechaza menú desconocido', () => pm.response.to.have.status(400));

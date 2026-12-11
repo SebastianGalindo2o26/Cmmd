@@ -1,0 +1,17 @@
+$kind: http-request
+method: POST
+url: '{{base_url}}/api/demo'
+order: 2700
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"path":"/productos?menu=desayuno","method":"GET"}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Menú desayuno disponible', () => pm.response.to.have.status(200));
+      pm.test('Solo productos asignados al desayuno', () => {
+        pm.expect(pm.response.json().result).to.be.an('array');
+        pm.response.json().result.forEach(p => pm.expect(p.menus).to.include('desayuno'));
+      });

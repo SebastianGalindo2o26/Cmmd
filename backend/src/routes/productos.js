@@ -20,11 +20,13 @@ const productoSchema = z.object({
   imagen_url: z.string().trim().max(500).nullable().optional(),
   categoria_id: z.number().int().positive().nullable().optional(),
   activo: z.boolean().optional(),
+  menus: z.array(z.enum(['desayuno', 'almuerzo_cena'])).min(1).max(2)
+    .refine((values) => new Set(values).size === values.length, 'No repitas un menú').optional(),
 }).strict();
 
 const selectProductos = `
   SELECT p.id, p.nombre, p.descripcion, p.precio, p.imagen_url,
-         p.categoria_id, p.activo, c.nombre AS categoria_nombre
+         p.categoria_id, p.activo, p.menus, c.nombre AS categoria_nombre
   FROM productos p
   LEFT JOIN categorias c ON c.id = p.categoria_id`;
 
@@ -67,6 +69,11 @@ productosRouter.get('/', async (req, res) => {
     params.push(parseId(req.query.categoria_id, 'categoria_id'));
     conditions.push(`p.categoria_id = $${params.length}`);
   }
+  if (req.query.menu !== undefined) {
+    if (!['desayuno', 'almuerzo_cena'].includes(req.query.menu)) throw new HttpError(400, 'Menú inválido');
+    params.push(req.query.menu);
+    conditions.push(`$${params.length} = ANY(p.menus)`);
+  }
 
   const where = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '';
   const { rows } = await pool.query(`${selectProductos}${where} ORDER BY p.nombre`, params);
@@ -85,9 +92,9 @@ productosRouter.post('/', requireRoleIfEnabled('admin'), async (req, res) => {
   const row = await auditedTransaction(req, async (client) => {
     const result = await client.query(
       `INSERT INTO productos
-        (nombre, descripcion, precio, imagen_url, categoria_id, activo)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id, nombre, descripcion, precio, imagen_url, categoria_id, activo`,
+        (nombre, descripcion, precio, imagen_url, categoria_id, activo, menus)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING id, nombre, descripcion, precio, imagen_url, categoria_id, activo, menus`,
       [
         data.nombre,
         data.descripcion ?? null,
@@ -95,10 +102,12 @@ productosRouter.post('/', requireRoleIfEnabled('admin'), async (req, res) => {
         data.imagen_url ?? null,
         data.categoria_id ?? null,
         data.activo ?? true,
+        data.menus ?? ['almuerzo_cena'],
       ],
     );
     return result.rows[0];
   });
+  req.app.get('io')?.to('tablet').emit('catalogo_actualizado', {});
   res.status(201).json(row);
 });
 
@@ -127,7 +136,7 @@ productosRouter.post('/:id/imagen', requireRoleIfEnabled('admin'), receiveImage,
       const result = await client.query(
         `UPDATE productos SET imagen_url = $1
          WHERE id = $2
-         RETURNING id, nombre, descripcion, precio, imagen_url, categoria_id, activo`,
+         RETURNING id, nombre, descripcion, precio, imagen_url, categoria_id, activo, menus`,
         [`/uploads/${filename}`, id],
       );
       if (result.rowCount === 0) throw notFound('Producto');
@@ -137,6 +146,7 @@ productosRouter.post('/:id/imagen', requireRoleIfEnabled('admin'), receiveImage,
     if (existing.imagen_url?.startsWith('/uploads/')) {
       await unlink(path.join(config.uploadDir, path.basename(existing.imagen_url))).catch(() => {});
     }
+    req.app.get('io')?.to('tablet').emit('catalogo_actualizado', {});
     res.json(row);
   } catch (error) {
     await unlink(absolutePath).catch(() => {});
@@ -151,9 +161,9 @@ productosRouter.put('/:id', requireRoleIfEnabled('admin'), async (req, res) => {
     const result = await client.query(
       `UPDATE productos
        SET nombre = $1, descripcion = $2, precio = $3, imagen_url = $4,
-           categoria_id = $5, activo = $6
+           categoria_id = $5, activo = $6, menus = COALESCE($8::text[], menus)
        WHERE id = $7
-       RETURNING id, nombre, descripcion, precio, imagen_url, categoria_id, activo`,
+       RETURNING id, nombre, descripcion, precio, imagen_url, categoria_id, activo, menus`,
       [
         data.nombre,
         data.descripcion ?? null,
@@ -162,11 +172,13 @@ productosRouter.put('/:id', requireRoleIfEnabled('admin'), async (req, res) => {
         data.categoria_id ?? null,
         data.activo ?? true,
         id,
+        data.menus ?? null,
       ],
     );
     if (result.rowCount === 0) throw notFound('Producto');
     return result.rows[0];
   });
+  req.app.get('io')?.to('tablet').emit('catalogo_actualizado', {});
   res.json(row);
 });
 
@@ -175,11 +187,12 @@ productosRouter.delete('/:id', requireRoleIfEnabled('admin'), async (req, res) =
   const row = await auditedTransaction(req, async (client) => {
     const result = await client.query(
       `UPDATE productos SET activo = false WHERE id = $1
-       RETURNING id, nombre, descripcion, precio, imagen_url, categoria_id, activo`,
+       RETURNING id, nombre, descripcion, precio, imagen_url, categoria_id, activo, menus`,
       [id],
     );
     if (result.rowCount === 0) throw notFound('Producto');
     return result.rows[0];
   });
+  req.app.get('io')?.to('tablet').emit('catalogo_actualizado', {});
   res.json(row);
 });

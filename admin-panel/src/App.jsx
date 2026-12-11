@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api.js';
 import { OperationsPanel } from './OperationsPanel.jsx';
 import { AccountMenu } from '../../shared/AccountMenu.jsx';
+import { TablesPanel } from './TablesPanel.jsx';
+import { MenuSelector } from '../../shared/MenuSelector.jsx';
+import { DEFAULT_MENU, MENUS, inMenu, productMenus } from '../../shared/menus.js';
 import { isDemo, sessionKey } from '../../shared/demo/client.js';
 
 const currency = new Intl.NumberFormat('es-GT', {
@@ -21,7 +24,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', {
 }).format(new Date());
 
 const emptyProduct = () => ({
-  nombre: '', descripcion: '', precio: '', imagen_url: null, categoria_id: '', activo: true,
+  nombre: '', descripcion: '', precio: '', imagen_url: null, categoria_id: '', activo: true, menus: [DEFAULT_MENU],
 });
 const emptyModifier = () => ({ nombre: '', precio_extra: '', activo: true });
 
@@ -55,6 +58,8 @@ function App() {
   const [editingCategory, setEditingCategory] = useState(null);
   const [editingUser, setEditingUser] = useState(null);
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [menuId, setMenuId] = useState(DEFAULT_MENU);
+  const [tablesRevision, setTablesRevision] = useState(0);
   const [date, setDate] = useState(today);
   const [orders, setOrders] = useState([]);
   const [report, setReport] = useState(null);
@@ -68,8 +73,8 @@ function App() {
   });
 
   const visibleProducts = useMemo(() => products.filter((product) => (
-    categoryFilter === 'all' || String(product.categoria_id) === categoryFilter
-  )), [products, categoryFilter]);
+    inMenu(product, menuId) && (categoryFilter === 'all' || String(product.categoria_id) === categoryFilter)
+  )), [products, categoryFilter, menuId]);
 
   function showMessage(text, type = 'success') {
     setMessage({ text, type });
@@ -139,6 +144,7 @@ function App() {
   }
 
   async function refresh() {
+    setTablesRevision((revision) => revision + 1);
     setLoading(true);
     try {
       await loadCatalog();
@@ -178,6 +184,7 @@ function App() {
       imagen_url: product.imagen_url,
       categoria_id: product.categoria_id ?? '',
       activo: product.activo,
+      menus: [...productMenus(product)],
     });
     selectModifierProduct(product.id);
   }
@@ -193,7 +200,7 @@ function App() {
 
   function resetProduct() {
     setEditingProduct(null);
-    setProductForm(emptyProduct());
+    setProductForm({ ...emptyProduct(), menus: [menuId] });
   }
 
   function editModifier(modifier) {
@@ -251,6 +258,7 @@ function App() {
         imagen_url: productForm.imagen_url || null,
         categoria_id: productForm.categoria_id ? Number(productForm.categoria_id) : null,
         activo: productForm.activo,
+        menus: productForm.menus,
       };
       const saved = await api(editingProduct ? `/productos/${editingProduct}` : '/productos', {
         method: editingProduct ? 'PUT' : 'POST',
@@ -283,6 +291,7 @@ function App() {
           imagen_url: product.imagen_url,
           categoria_id: product.categoria_id,
           activo: !product.activo,
+          menus: productMenus(product),
         }),
       });
       await loadCatalog();
@@ -373,6 +382,7 @@ function App() {
   const tabLabels = [
     ['operacion', 'Operación diaria'],
     ['catalogo', 'Catálogo'],
+    ['mesas', 'Mesas'],
     ['extras', 'Extras por plato'],
     ['ordenes', 'Órdenes'],
     ['reportes', 'Reportes'],
@@ -401,6 +411,8 @@ function App() {
       </nav>
 
       {tab === 'catalogo' && (
+        <>
+        <MenuSelector value={menuId} onChange={(value) => { setMenuId(value); setCategoryFilter('all'); if (!editingProduct) setProductForm((form) => ({ ...form, menus: [value] })); }} />
         <section className="catalog-layout">
           <aside className="panel category-panel">
             <div className="panel-heading"><div><p className="eyebrow">ORGANIZACIÓN</p><h2>Categorías</h2></div><span>{categories.length}</span></div>
@@ -414,9 +426,20 @@ function App() {
             <div className="product-admin-grid">{visibleProducts.map((product) => <article className={!product.activo ? 'product-admin-card inactive' : 'product-admin-card'} key={product.id}><div className="product-copy"><div className="product-title"><h3>{product.nombre}</h3><span className={product.activo ? 'active-label' : 'inactive-label'}>{product.activo ? 'Activo' : 'Inactivo'}</span></div><p>{product.categoria_nombre ?? 'Sin categoría'}</p><strong>{money(product.precio)}</strong></div><div className="card-actions"><button className="secondary-button" onClick={() => editProduct(product)}>Editar</button><button className="secondary-button" onClick={() => { selectModifierProduct(product.id); setTab('extras'); }}>Extras</button><button className="link-button" onClick={() => toggleProduct(product)}>{product.activo ? 'Desactivar' : 'Activar'}</button></div></article>)}{!visibleProducts.length && <p className="empty-state">No hay productos para este filtro.</p>}</div>
           </section>
 
-          <form className="panel product-form" onSubmit={saveProduct}><div className="panel-heading"><div><p className="eyebrow">{editingProduct ? 'EDICIÓN' : 'NUEVO REGISTRO'}</p><h2>{editingProduct ? 'Editar producto' : 'Agregar producto'}</h2></div></div><label>Nombre<input required maxLength="160" value={productForm.nombre} onChange={(event) => setProductForm({ ...productForm, nombre: event.target.value })} /></label><label>Descripción<textarea rows="3" value={productForm.descripcion} onChange={(event) => setProductForm({ ...productForm, descripcion: event.target.value })} /></label><div className="form-grid"><label>Precio<input required type="number" min="0" step="0.01" value={productForm.precio} onChange={(event) => setProductForm({ ...productForm, precio: event.target.value })} /></label><label>Categoría<select value={productForm.categoria_id} onChange={(event) => setProductForm({ ...productForm, categoria_id: event.target.value })}><option value="">Sin categoría</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.nombre}</option>)}</select></label></div><label className="check-field"><input type="checkbox" checked={productForm.activo} onChange={(event) => setProductForm({ ...productForm, activo: event.target.checked })} /> Producto activo</label><div className="form-actions"><button type="button" className="secondary-button" onClick={resetProduct}>Limpiar</button><button className="primary" disabled={busy}>{busy ? 'Guardando…' : 'Guardar producto'}</button></div></form>
+          <form className="panel product-form" onSubmit={saveProduct}>
+            <div className="panel-heading"><div><p className="eyebrow">{editingProduct ? 'EDICIÓN' : 'NUEVO REGISTRO'}</p><h2>{editingProduct ? 'Editar producto' : 'Agregar producto'}</h2></div></div>
+            <label>Nombre<input required maxLength="160" value={productForm.nombre} onChange={(event) => setProductForm({ ...productForm, nombre: event.target.value })} /></label>
+            <label>Descripción<textarea rows="3" value={productForm.descripcion} onChange={(event) => setProductForm({ ...productForm, descripcion: event.target.value })} /></label>
+            <div className="form-grid"><label>Precio<input required type="number" min="0" step="0.01" value={productForm.precio} onChange={(event) => setProductForm({ ...productForm, precio: event.target.value })} /></label><label>Categoría<select value={productForm.categoria_id} onChange={(event) => setProductForm({ ...productForm, categoria_id: event.target.value })}><option value="">Sin categoría</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.nombre}</option>)}</select></label></div>
+            <fieldset className="product-menus"><legend>Disponible en</legend>{MENUS.map((menu) => <label key={menu.id}><input type="checkbox" checked={productForm.menus.includes(menu.id)} onChange={(event) => setProductForm((form) => ({ ...form, menus: event.target.checked ? [...form.menus, menu.id] : form.menus.filter((id) => id !== menu.id) }))} />{menu.nombre}</label>)}<small>Selecciona al menos un menú. Puedes usar ambos.</small></fieldset>
+            <label className="check-field"><input type="checkbox" checked={productForm.activo} onChange={(event) => setProductForm({ ...productForm, activo: event.target.checked })} /> Producto activo</label>
+            <div className="form-actions"><button type="button" className="secondary-button" onClick={resetProduct}>Limpiar</button><button className="primary" disabled={busy || !productForm.menus.length}>{busy ? 'Guardando…' : 'Guardar producto'}</button></div>
+          </form>
         </section>
+        </>
       )}
+
+      {tab === 'mesas' && <TablesPanel refreshKey={tablesRevision} onError={handleError} onMessage={showMessage} />}
 
       {tab === 'operacion' && <OperationsPanel session={session} money={money} />}
 

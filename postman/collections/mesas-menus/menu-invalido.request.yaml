@@ -1,0 +1,10 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/productos?menu=otro'
+queryParams:
+  menu: otro
+order: 2000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Rechaza menús desconocidos', () => pm.response.to.have.status(400));
