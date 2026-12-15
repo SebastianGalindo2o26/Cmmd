@@ -1,6 +1,7 @@
 import Alpine from 'alpinejs';
 import { io } from 'socket.io-client';
 import '../shared/account-menu.css';
+import '../shared/header-icon.css';
 import { initTheme, getTheme, setTheme } from '../shared/theme.js';
 import { isDemo, demoApi, createDemoSocket, installDemoUi, sessionKey } from '../shared/demo/client.js';
 

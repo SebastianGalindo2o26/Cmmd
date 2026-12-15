@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import '../../../shared/header-icon.css';
 
 export function KitchenNotifications({ userId, token, refreshKey, onError, onOpenTable }) {
   const [open, setOpen] = useState(false);
@@ -66,8 +67,8 @@ export function KitchenNotifications({ userId, token, refreshKey, onError, onOpe
   }
 
   return <div ref={root} className="kitchen-notifications">
-    <button ref={button} type="button" className={`notification-bell ${data.no_leidas ? 'has-unread' : ''}`} aria-label="Notificaciones de cocina" aria-expanded={open} aria-controls="kitchen-notifications-panel" onClick={() => setOpen(!open)}>
-      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg>
+    <button ref={button} type="button" className={`notification-bell header-icon-button ${data.no_leidas ? 'has-unread' : ''}`} aria-label="Notificaciones de cocina" aria-expanded={open} aria-controls="kitchen-notifications-panel" onClick={() => setOpen(!open)}>
+      <svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 20a2 2 0 0 0 4 0" /></svg>
       {data.no_leidas > 0 && <span className="notification-count">{data.no_leidas > 99 ? '99+' : data.no_leidas}</span>}
       <span className="sr-only" role="status">{data.no_leidas} avisos de cocina sin leer</span>
     </button>
