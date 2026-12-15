@@ -1,6 +1,7 @@
 import Alpine from 'alpinejs';
 import { io } from 'socket.io-client';
 import '../shared/account-menu.css';
+import '../shared/header-icon.css';
 
 const apiBase = import.meta.env.VITE_API_URL || '/api';
 const currency = new Intl.NumberFormat('es-GT', {

@@ -1,0 +1,26 @@
+.header-icon-button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  flex: 0 0 48px;
+  box-sizing: border-box;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 50%;
+  color: #f4f7f5;
+  background: rgb(255 255 255 / 6%);
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color .15s, border-color .15s;
+}
+.header-icon-button > svg { display: block; flex: none; width: 22px; height: 22px; pointer-events: none; }
+.header-icon-button:hover, .header-icon-button[aria-expanded="true"] { border-color: rgb(255 255 255 / 55%); background: rgb(255 255 255 / 14%); }
+.header-icon-button:focus-visible { outline: 3px solid #f2b24f; outline-offset: 3px; }
+.kds-header .header-icon-button { color: var(--text, #f4f7f5); border-color: var(--border, #617269); background: var(--surface-muted, #25342b); }
+.kds-header .header-icon-button:hover, .kds-header .header-icon-button[aria-expanded="true"] { border-color: var(--selected-border, #a5b9ac); background: var(--surface-raised, #35483d); }
