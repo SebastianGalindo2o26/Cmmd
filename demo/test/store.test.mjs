@@ -61,6 +61,18 @@ test('reintentar la misma ronda no duplica productos ni tickets', () => {
   assert.equal(store.snapshot().tickets.filter((job) => job.orden_id === order.id).length, 1);
 });
 
+test('reintentar eliminaciones que devuelven null conserva auditoría y estado', () => {
+  const { store, call } = setup();
+  const product = call('/productos', { nombre: 'Prueba de reintento', precio: 5, categoria_id: 1 });
+  for (const path of ['/mesas/1', `/productos/${product.id}`]) {
+    const request = () => store.request(path, { method: 'DELETE', headers: { 'Idempotency-Key': `delete-${path}` } });
+    assert.equal(request(), null);
+    const saved = store.snapshot();
+    assert.equal(request(), null);
+    assert.deepEqual(store.snapshot(), saved, 'El reintento no repite auditoría ni modifica datos');
+  }
+});
+
 test('los snapshots entre instancias se actualizan y reiniciar restaura la demo', () => {
   const { store, call, open, data } = setup();
   const other = createDemoStore({ storage: { getItem: (key) => data.get(key), setItem: (key, value) => data.set(key, value) } });

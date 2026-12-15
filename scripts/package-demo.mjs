@@ -12,7 +12,7 @@ await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 await cp(join(root, 'demo-dist'), join(output, 'public'), { recursive: true });
 await rm(join(output, 'public/demo-info.txt'), { force: true });
-for (const file of ['api/demo.mjs', 'server/demo-handler.mjs', 'server/demo-repository.mjs', 'shared/demo/store.js']) {
+for (const file of ['api/demo.mjs', 'server/demo-handler.mjs', 'server/demo-repository.mjs', 'server/demo-db-check.mjs', 'shared/demo/store.js', 'scripts/demo-runtime.mjs', 'scripts/check-demo-db.mjs']) {
   await mkdir(dirname(join(output, file)), { recursive: true });
   await cp(join(root, file), join(output, file));
 }
@@ -24,8 +24,8 @@ await cp(join(root, 'scripts/verify-vercel-upload.mjs'), join(output, 'scripts/v
 const sourceLock = JSON.parse(await readFile(join(root, 'package-lock.json'), 'utf8'));
 const manifest = {
   name: 'ccmm-demo-vercel', version: '1.0.0', private: true, type: 'module',
-  scripts: { build: 'node scripts/verify-vercel-upload.mjs', 'build:demo': 'node scripts/verify-vercel-upload.mjs' },
-  engines: { node: '>=22' }, dependencies: { pg: sourceLock.packages['node_modules/pg'].version },
+  scripts: { build: 'node scripts/verify-vercel-upload.mjs', 'build:demo': 'node scripts/verify-vercel-upload.mjs', 'check:demo-db': 'node --env-file-if-exists=.env.demo.local scripts/check-demo-db.mjs' },
+  engines: { node: '22.x' }, dependencies: { pg: sourceLock.packages['node_modules/pg'].version },
 };
 const packages = { '': { name: manifest.name, version: manifest.version, dependencies: manifest.dependencies, engines: manifest.engines } };
 function resolveDependency(name, parent = '') {

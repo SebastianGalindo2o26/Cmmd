@@ -1,7 +1,9 @@
 import { readFile, access } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve, relative, isAbsolute } from 'node:path';
+import { assertDemoRuntime } from './demo-runtime.mjs';
 
+assertDemoRuntime();
 const root = fileURLToPath(new URL('../', import.meta.url));
 const manifest = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
 const config = JSON.parse(await readFile(resolve(root, 'vercel.json'), 'utf8'));

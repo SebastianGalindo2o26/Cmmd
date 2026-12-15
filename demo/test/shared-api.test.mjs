@@ -91,6 +91,21 @@ test('API compartida: peticiones de dispositivos independientes conservan los ca
       assert.equal((await api('/productos?menu=otro')).status, 400);
       assert.equal((await api('/productos', { nombre: 'No válido', precio: 5, menus: [] })).status, 400);
     });
+    await t.test('reintentos concurrentes con respuesta null no repiten auditoría, eventos ni revisión', async () => {
+      const before = repository.snapshot();
+      const idempotencyKey = randomUUID();
+      const results = await Promise.all([
+        api('/mesas/1', undefined, { method: 'DELETE', idempotencyKey }),
+        api('/mesas/1', undefined, { method: 'DELETE', idempotencyKey }, second.url),
+        api('/mesas/1', undefined, { method: 'DELETE', idempotencyKey }),
+      ]);
+      assert.ok(results.every((result) => result.status === 200 && result.data.result === null));
+      assert.ok(results.every((result) => result.data.revision === before.revision + 1));
+      assert.equal(results.flatMap((result) => result.data.events).filter((event) => event.event === 'mesa_actualizada').length, 1);
+      const after = repository.snapshot();
+      assert.equal(after.state.audit.length, before.state.audit.length + 1);
+      assert.equal(after.revision, before.revision + 1);
+    });
     await t.test('un rechazo conserva la revisión y no escribe cambios', async () => {
       const before = await (await fetch(first.url)).json();
       assert.equal((await api('/mesas/2/abrir', { usuario_id: 2 })).status, 409);
@@ -135,7 +150,7 @@ test('repositorio PostgreSQL usa bloqueo de fila, commit y rollback', async () =
   const sql = [];
   let released = 0;
   const payload = { revision: 1, generation: 'test', state: {} };
-  const pool = { async connect() { return { release() { released += 1; }, async query(query) { sql.push(query); return { rows: query.startsWith('SELECT payload') ? [{ payload: structuredClone(payload) }] : [] }; } }; }, async end() {} };
+  const pool = { async connect() { return { release() { released += 1; }, async query(query) { sql.push(query); return { rows: query.startsWith('SELECT payload') ? [{ payload: structuredClone(payload) }] : [] }; } }; }, async query(query) { sql.push(query); return { rows: [{ revision: '1', generation: 'test' }] }; }, async end() {} };
   const repository = createPostgresDemoRepository({ pool });
   assert.equal(await repository.transaction((data) => { data.revision += 1; return { changed: true, result: data.revision }; }), 2);
   assert.ok(sql.includes('SELECT payload FROM ccmm_demo_sessions WHERE id=$1 FOR UPDATE'));
@@ -146,4 +161,22 @@ test('repositorio PostgreSQL usa bloqueo de fila, commit y rollback', async () =
   assert.equal(sql.at(-1), 'ROLLBACK');
   assert.equal(sql.filter((query) => query.startsWith('UPDATE')).length, updates);
   assert.equal(released, 3);
+  const beforeMetadata = sql.length;
+  assert.deepEqual(await repository.readMetadata(), { revision: 1, generation: 'test' });
+  const reads = sql.slice(beforeMetadata);
+  assert.equal(reads.length, 1, 'Una sola consulta después de inicializar');
+  assert.equal(reads[0].includes('FOR UPDATE'), false);
+  assert.equal(reads[0].includes("payload->>'revision'"), true);
+});
+
+test('consultar revisión por HTTP evita abrir una transacción de estado', async () => {
+  const repository = createMemoryDemoRepository();
+  let transactions = 0;
+  const transaction = repository.transaction;
+  repository.transaction = (...args) => { transactions += 1; return transaction(...args); };
+  const server = await serverFor(createDemoHandler({ repository }));
+  try {
+    for (let i = 0; i < 3; i += 1) assert.equal((await fetch(server.url)).status, 200);
+    assert.equal(transactions, 0);
+  } finally { await server.close(); }
 });

@@ -4,6 +4,17 @@ La rama `demo` agrega una función Node en `GET|POST /api/demo`. Conserva el mot
 de pedidos ficticios; no utiliza las tablas ni las cuentas del POS del restaurante.
 Todos los visitantes del mismo despliegue consultan la misma demostración.
 
+Actualización de idempotencia y consultas: repetir una escritura con la misma
+clave conserva también resultados `null`, no repite auditoría/eventos ni aumenta
+la revisión. `GET /api/demo` consulta únicamente revisión y generación, sin cargar
+el estado completo ni bloquear la fila. El cliente operativo consulta cada 3 s
+durante actividad reciente, cada 12 s en reposo y aplica esperas crecientes de
+6–60 s ante errores. Se pausa al ocultar la pestaña o perder Internet y consulta
+al recuperar foco/conexión. La portada no consulta periódicamente.
+
+La sesión y API continúan públicas y compartidas, según el alcance de la demo.
+Se conserva la confirmación de que reiniciar afecta a todos los dispositivos.
+
 - `GET`: devuelve `{ revision, generation }` para comprobar cambios. No modifica
   datos después de inicializar los ejemplos.
 - `POST`: cuerpo `{ path, method, body?, idempotencyKey?, generation? }`. `path`
@@ -28,11 +39,12 @@ base de datos no devuelven credenciales ni el texto del error de conexión.
 La función usa exclusivamente `DEMO_DATABASE_URL`, una conexión PostgreSQL de
 pruebas configurada en el servidor. Crea la tabla `ccmm_demo_sessions` al primer
 acceso. La fila contiene el estado JSON de la demo, una revisión y una generación.
-Cada operación se ejecuta bajo transacción y bloqueo de fila: peticiones de dos
+Las operaciones sobre el estado se ejecutan bajo transacción y bloqueo de fila: peticiones de dos
 dispositivos no sobrescriben mutuamente sus cambios. Los rechazos hacen rollback.
 
-Las pantallas consultan la revisión aproximadamente cada dos segundos mientras
-están visibles y al recuperar foco o conexión. No usan WebSocket. La sesión de
+Las pantallas operativas consultan la revisión cada 3 segundos con actividad
+reciente y cada 12 en reposo, mientras están visibles y al recuperar foco o
+conexión. No usan WebSocket. La sesión de
 demostración y el carrito sin enviar permanecen en cada dispositivo; las cuentas,
 el estado de cocina, pagos ficticios, catálogo, caja y reportes se comparten.
 
@@ -61,7 +73,7 @@ no es una credencial ni una barrera de seguridad de una demo pública.
   perfil seleccionado; conserva la primera fecha y devuelve 404 para avisos ajenos.
 - Los eventos `notificacion_cocina` y `notificacion_leida` incluyen `usuario_id`.
   El cliente filtra por perfil. En otros dispositivos la consulta de revisión
-  actualiza la campana aproximadamente cada dos segundos, sin WebSocket.
+  actualiza la campana cada 3–12 segundos según actividad, sin WebSocket.
 
 Los datos guardados antes de esta actualización incorporan los remitentes y avisos
 de productos listos sin reiniciar cuentas. Tablet, Administración y KDS usan la

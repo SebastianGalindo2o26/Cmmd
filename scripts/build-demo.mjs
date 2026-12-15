@@ -2,7 +2,9 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, rm, cp } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve, join } from 'node:path';
+import { assertDemoRuntime } from './demo-runtime.mjs';
 
+assertDemoRuntime();
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = resolve(root, 'demo-dist');
 if (output !== join(root, 'demo-dist')) throw new Error('Directorio de salida inesperado');

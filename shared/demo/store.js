@@ -112,7 +112,7 @@ export function createDemoStore({ storage, emit = () => {}, now = Date.now }) {
     };
     const key = options.headers?.['Idempotency-Key'];
     const responseKey = key ? `${options.actorId ?? 'anon'}:${method}:${route}:${key}` : null;
-    if (write && responseKey && state.responses[responseKey]) return clone(state.responses[responseKey]);
+    if (write && responseKey && Object.hasOwn(state.responses, responseKey)) return clone(state.responses[responseKey]);
     let result;
 
     if (route === '/auth/config') result = { auth_required: false, demo: true };

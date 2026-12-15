@@ -1,4 +1,5 @@
 import './demo.css';
+import { createDemoPoller } from './polling.js';
 
 export const isDemo = import.meta.env?.VITE_DEMO === 'true';
 export const sessionKey = (key) => isDemo ? `ccmm_demo_${key}` : key;
@@ -27,8 +28,8 @@ function connection(ok, error) {
   if (changed) dispatch(ok ? 'connect' : 'disconnect');
 }
 function receive(payload) {
-  if (payload.revision < revision) return;
   const restored = generation && generation !== payload.generation;
+  if (!restored && payload.revision < revision) return;
   const changed = payload.revision > revision;
   revision = payload.revision; generation = payload.generation;
   connection(true);
@@ -125,18 +126,23 @@ export function installDemoUi() {
     if (!window.confirm('¿Restaurar los datos de ejemplo? Se reiniciará la demo para TODOS los dispositivos conectados.')) return;
     const button = nav.querySelector('button'); button.disabled = true;
     try {
-      if (!generation) await poll();
+      await poll();
       resetting = true;
       await send({ reset: true, generation, idempotencyKey: operationId() });
       location.href = '/';
     } catch (error) { resetting = false; button.disabled = false; window.alert(error.message); }
   });
   document.body.prepend(nav);
-  const update = () => { if (document.visibilityState === 'visible' && navigator.onLine) poll().catch(() => {}); };
-  setInterval(update, 2000);
+  const scheduler = createDemoPoller({
+    poll: async () => { await poll(); return revision; },
+    isActive: () => document.visibilityState === 'visible' && navigator.onLine,
+    continuous: /^\/(tablet|kds|admin)(\/|$)/.test(location.pathname),
+  });
+  const update = () => { scheduler.refresh(); };
   document.addEventListener('visibilitychange', update);
   window.addEventListener('focus', update);
   window.addEventListener('online', update);
-  window.addEventListener('offline', () => connection(false));
+  window.addEventListener('pageshow', update);
+  window.addEventListener('offline', () => { connection(false); update(); });
   update();
 }

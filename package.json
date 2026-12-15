@@ -16,7 +16,8 @@
     "build:demo": "node scripts/build-demo.mjs",
     "package:demo": "npm run build:demo && node scripts/package-demo.mjs",
     "preview:demo": "node scripts/serve-demo.mjs",
-    "test:demo": "node --test demo/test/store.test.mjs demo/test/shared-api.test.mjs",
+    "test:demo": "node --test demo/test/store.test.mjs demo/test/shared-api.test.mjs demo/test/polling.test.mjs demo/test/config.test.mjs",
+    "check:demo-db": "node --env-file-if-exists=.env.demo.local scripts/check-demo-db.mjs",
     "test:demo-ui": "node backend/integration/demo-ui.mjs",
     "start": "npm run start --workspace backend",
     "migrate": "npm run migrate --workspace backend",
@@ -29,7 +30,7 @@
     "test": "npm run test --workspaces --if-present"
   },
   "engines": {
-    "node": ">=22"
+    "node": "22.x"
   },
   "dependencies": {
     "pg": "^8.16.3"

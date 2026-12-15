@@ -1,5 +1,45 @@
 # Demostración compartida para Vercel
 
+## Correcciones de reintentos y consumo
+
+Vercel usa Node **22.x** mediante `engines.node`; para compilar localmente con
+Node 22 se exige **22.12.0 o superior**. `.nvmrc` selecciona la rama 22 y el build
+rechaza versiones anteriores antes de borrar la salida. Configuración del
+repositorio: Other, `npm ci`, `npm run build:demo`, salida `demo-dist` y variable
+de servidor `DEMO_DATABASE_URL`. El paquete portable conserva salida `public`.
+
+Los reintentos con la misma clave, incluso si devuelven `null`, ya no repiten
+auditoría, eventos ni revisión. La consulta de revisión lee únicamente metadatos
+sin bloquear la fila. Las pantallas operativas consultan cada 3 s con actividad
+reciente y cada 12 s en reposo; se pausan ocultas/sin Internet y esperan entre
+6 y 60 s ante fallos. La portada hace una comprobación inicial y al volver a ella,
+sin consultas periódicas. Estas frecuencias reducen consultas; no eliminan las
+invocaciones de Vercel ni garantizan un importe de consumo.
+
+Para comprobar la conexión real, configura `DEMO_DATABASE_URL` en el entorno o
+en `.env.demo.local` y ejecuta `npm run check:demo-db`. Solo hace SELECT: no crea
+tablas, modifica ventas ni reinicia la demo. No imprime la cadena de conexión.
+La comprobación local encontró la variable ausente; no acredita la configuración
+remota de Vercel ni una conexión real con Neon.
+
+La API y los datos ficticios siguen públicos y compartidos; reiniciar afecta a
+todos y conserva su confirmación. No se incorporó autenticación ni se separaron
+sesiones. En main se revisaron `backend/src/idempotency.js`, las rutas de órdenes
+y retiro de mesas: no usa la caché `responses` de demo. Las operaciones de órdenes
+con reintento guardan objetos; retirar mesas no inserta auditoría. No se encontró
+el fallo concreto de resultados `null` allí. Esto no implica idempotencia general
+para todas las escrituras de catálogo. No se modificó main.
+
+Referencias: [requisitos de Vite](https://vite.dev/guide/) y
+[versiones Node en Vercel](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions).
+
+Verificación: 31 pruebas de motor, HTTP, reintentos concurrentes, temporizadores
+simulados y configuración; 19 aserciones Postman contra preview local y recorrido
+con tres Chrome sobre el paquete portable. Compilación ejecutada con Node 24.14.0
+en este equipo; los límites 22.5.1/22.12.0 se comprobaron mediante el validador.
+SQL de producción revisado con cliente simulado, sin conexión real a Neon. Postman
+está sin sesión, por lo que no se consultaron contratos o consumidores externos.
+
 La demo permite elegir **Gris claro / Oscuro** desde **Perfil → Apariencia**.
 La elección se guarda en cada dispositivo y los campos para escribir permanecen
 claros. Tablet, Administración y KDS comparten la preferencia de ese navegador.
@@ -7,7 +47,7 @@ Detalles y comprobaciones: [apariencia-demo.md](../docs/apariencia-demo.md).
 
 La rama `demo` permite probar el flujo desde **iPad, PC y otros dispositivos**.
 Tablet, cocina y administración usan la misma base de datos ficticios y se
-actualizan aproximadamente cada dos segundos mientras están visibles. Todos
+actualizan cada 3 segundos con actividad reciente y cada 12 en reposo. Todos
 deben abrir el mismo despliegue; no necesitan compartir navegador ni red Wi-Fi.
 
 Esta versión está preparada en el repositorio. No se ha desplegado ni creado

@@ -44,6 +44,7 @@ export function createDemoHandler({ repository, getRepository } = {}) {
       const writes = Boolean(data?.reset) || method !== 'GET';
       if (writes && (typeof data.generation !== 'string' || typeof data.idempotencyKey !== 'string' || !data.idempotencyKey.trim() || data.idempotencyKey.length > 150)) invalid('La operación requiere generation e idempotencyKey.');
       const repo = repository ?? getRepository();
+      if (!data && repo.readMetadata) { send(200, await repo.readMetadata()); return; }
       const response = await repo.transaction((envelope) => {
         if (!data) return { result: metadata(envelope), changed: false };
         if (writes && data.generation !== envelope.generation) invalid('La demo fue reiniciada desde otro dispositivo. Recarga para continuar.', 409);
@@ -56,9 +57,9 @@ export function createDemoHandler({ repository, getRepository } = {}) {
         let result;
         if (data.reset) { store.reset(); envelope.generation = randomUUID(); result = null; }
         else result = store.request(data.path, { method, actorId: data.usuario_id, ...(data.body ? { body: JSON.stringify(data.body) } : {}), headers: data.idempotencyKey ? { 'Idempotency-Key': data.idempotencyKey } : {} });
-        if (writes || stateChanged) envelope.revision += 1;
+        if (stateChanged) envelope.revision += 1;
         if (Buffer.byteLength(JSON.stringify(envelope)) > 2 * 1024 * 1024) invalid('La demo está llena. Reinicia los datos de ejemplo.', 409);
-        return { result: { result, ...metadata(envelope), events }, changed: writes || stateChanged };
+        return { result: { result, ...metadata(envelope), events }, changed: stateChanged };
       });
       send(200, response);
     } catch (error) {
