@@ -353,8 +353,9 @@ function App() {
     return !cart.length || window.confirm('Hay productos sin enviar a cocina. Si continúas se descartarán del carrito. ¿Deseas continuar?');
   }
 
-  function changeTable() {
+  function changeTable(event) {
     if (busy || !confirmDiscardCart()) return;
+    event.currentTarget.parentElement.querySelector('.table-button')?.focus();
     setOrder(null);
     setCart([]);
     setPaymentOpen(false);
@@ -691,15 +692,6 @@ function App() {
             {online ? (connected ? 'En línea' : 'Reconectando') : 'Sin conexión'}
           </span>
           {(pendingSync > 0 || syncing) && <span className="sync-status">{syncing ? 'Sincronizando…' : `${pendingSync} pendiente${pendingSync === 1 ? '' : 's'}`}</span>}
-          {order && (
-              <button
-                className="secondary"
-                onClick={changeTable}
-                disabled={busy}
-              >
-                Cambiar mesa
-              </button>
-          )}
         </div>
         <div className="tablet-header-controls">
           <KitchenNotifications key={userId} userId={userId} token={sessionToken} refreshKey={kitchenNotificationRevision} onError={handleError} onOpenTable={openKitchenNotification} />
@@ -721,15 +713,21 @@ function App() {
         {loading && <p>Cargando mesas…</p>}
         {!loading && !tables.length && <p>No hay mesas. Créelas desde la API antes de comenzar.</p>}
         {tables.map((table) => (
-          <button
-            key={table.id}
-            className={`table-button ${table.estado} ${order?.mesa_id === table.id ? 'selected' : ''}`}
-            onClick={() => selectTable(table)}
-            disabled={busy || (table.estado === 'ocupada' && !table.orden_abierta_id)}
-          >
-            <strong>Mesa {table.numero}</strong>
-            <span>{table.estado === 'libre' ? 'Libre' : 'Continuar orden'}</span>
-          </button>
+          <div key={table.id} className="table-tile">
+            <button
+              type="button"
+              className={`table-button ${table.estado} ${order?.mesa_id === table.id ? 'selected' : ''}`}
+              aria-pressed={order?.mesa_id === table.id}
+              onClick={() => selectTable(table)}
+              disabled={busy || (table.estado === 'ocupada' && !table.orden_abierta_id)}
+            >
+              <strong>Mesa {table.numero}</strong>
+              <span>{table.estado === 'libre' ? 'Libre' : 'Continuar orden'}</span>
+            </button>
+            {order?.mesa_id === table.id && <button type="button" className="table-deselect" aria-label={`Salir de mesa ${table.numero}`} title="Salir de esta mesa" onClick={changeTable} disabled={busy}>
+              <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg>
+            </button>}
+          </div>
         ))}
       </section>
 

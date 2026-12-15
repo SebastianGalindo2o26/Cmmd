@@ -161,10 +161,15 @@ try {
   await until(`document.querySelector('[role=alert]')?.textContent.includes('incorrectos')`);
   await signIn(); await until(`document.querySelectorAll('.table-button').length === 3`);
   await selectTable(1);
-  await click('Cambiar mesa');
+  await evaluate(`document.querySelector('[aria-label="Salir de mesa 1"]').click()`);
+  await until(`document.querySelector('.topbar h1')?.textContent === 'Selecciona una mesa'`);
   await selectTable(2);
   assert.equal(openCalls, 0, 'Tocar y cambiar de mesa no crea órdenes');
   await addProduct();
+  await evaluate(`window.confirm = () => false; document.querySelector('[aria-label="Salir de mesa 2"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('.topbar h1').textContent`), 'Mesa 2');
+  assert.equal(await evaluate(`document.querySelectorAll('.cart-item').length`), 1, 'Cancelar la salida conserva la ronda');
+  await evaluate(`window.confirm = () => true`);
   await evaluate(`document.querySelector('.quantity button').click()`);
   await until(`document.querySelector('.cart-item') === null`);
   assert.equal(openCalls, 0, 'Quitar todos los productos mantiene la mesa libre');
@@ -186,7 +191,8 @@ try {
   assert.equal(openCalls, 1, 'Reutiliza la orden abierta por otra tablet durante el envío');
   assert.equal(orders.size, 1);
   for (const width of [320, 390, 768, 1024]) await checkWidth(width);
-  await click('Cambiar mesa');
+  await evaluate(`document.querySelector('[aria-label="Salir de mesa 2"]').click()`);
+  await until(`document.querySelector('.topbar h1')?.textContent === 'Selecciona una mesa'`);
   openTable(3);
   await evaluate(`window.dispatchEvent(new Event('focus'))`);
   await until(`document.querySelectorAll('.table-button.ocupada').length === 2`);
