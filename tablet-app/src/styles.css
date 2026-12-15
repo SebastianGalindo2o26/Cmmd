@@ -71,7 +71,13 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .table-picker-heading h2 { margin: 3px 0 0; font-size: 1.25rem; }
 .table-picker-heading > span { color: var(--success-text); font-weight: 800; }
 .tables-strip { display: flex; gap: 10px; padding: 14px 2px; overflow-x: auto; }
-.table-button { flex: 0 0 138px; min-height: 78px; border: 2px solid transparent; border-radius: 16px; text-align: left; padding: 12px 14px; transition: transform .12s, border-color .12s; }
+.table-tile { position: relative; flex: 0 0 138px; min-width: 0; }
+.table-button { width: 100%; height: 100%; min-height: 78px; border: 2px solid transparent; border-radius: 16px; text-align: left; padding: 12px 14px; transition: transform .12s, border-color .12s; }
+.table-button.selected strong { padding-right: 24px; overflow-wrap: anywhere; }
+.table-deselect { appearance: none; position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 9px; color: var(--text, #17211b); background: rgb(127 127 127 / 14%); cursor: pointer; }
+.table-deselect > svg { display: block; pointer-events: none; }
+.table-deselect:hover { background: rgb(127 127 127 / 28%); }
+.table-deselect:focus-visible { outline: 3px solid var(--accent-border, #b9662f); outline-offset: 2px; }
 .table-button:active { transform: scale(.97); }
 .table-button strong, .table-button span { display: block; }
 .table-button span { margin-top: 6px; font-size: .75rem; }
@@ -199,11 +205,10 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   .topbar { display: block; padding: 16px; }
   .topbar h1 { font-size: clamp(1.25rem, 6vw, 1.8rem); overflow-wrap: anywhere; }
   .topbar-actions { flex-wrap: wrap; justify-content: flex-start; gap: 8px; margin-top: 14px; }
-  .topbar-actions > button { min-height: 42px; }
   .table-picker-heading { padding-top: 14px; }
   .table-picker-heading h2 { font-size: 1rem; }
   .table-picker-heading > span { white-space: nowrap; }
-  .table-button { flex-basis: 118px; }
+  .table-tile { flex-basis: 118px; }
   .workspace { display: block; }
   .categories { display: flex; overflow-x: auto; padding: 10px; margin-bottom: 8px; }
   .categories h2 { display: none; }

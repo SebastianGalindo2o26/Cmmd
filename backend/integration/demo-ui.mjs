@@ -53,6 +53,9 @@ async function addRound(tablet, mesa, extra = true) {
   }
   await tablet.evaluate(`document.querySelector('.modifier-dialog .primary').click()`);
   await tablet.until(`document.querySelector('.cart-item')`);
+  await tablet.evaluate(`window.confirm = () => false; document.querySelector('.table-deselect').click()`);
+  assert.equal(await tablet.evaluate(`document.querySelectorAll('.cart-item').length`), 1, 'Cancelar la × conserva el carrito');
+  await tablet.evaluate(`window.confirm = () => true`);
   await tablet.click('Desayuno');
   await tablet.until(`document.querySelector('.product-card')?.textContent.includes('Desayuno chapín')`);
   assert.equal(await tablet.evaluate(`document.querySelector('.cart-item').textContent.includes('Hamburguesa clásica')`), true, 'Cambiar menú conserva la ronda');
@@ -111,6 +114,11 @@ try {
   await kitchen.evaluate(`localStorage.setItem('pos_auth_token','other-production-session')`);
   await width(tablet, 768);
   await width(kitchen, 1280);
+  await tablet.evaluate(`Array.from(document.querySelectorAll('.table-button')).find(button => button.querySelector('strong').textContent === 'Mesa 3').click()`);
+  await tablet.until(`document.querySelector('[aria-label="Salir de mesa 3"]') && !document.querySelector('[aria-label="Salir de mesa 3"]').disabled`);
+  await tablet.evaluate(`document.querySelector('[aria-label="Salir de mesa 3"]').click()`);
+  await tablet.until(`document.querySelector('.topbar h1')?.textContent === 'Selecciona una mesa' && !document.querySelector('.table-deselect')`);
+  assert.equal(state().orders.length, 3, 'Seleccionar y salir con × no crea cuentas');
   await owner.navigate(`${origin}/admin/`);
   await owner.until(`document.querySelector('.admin-nav')`);
   await owner.click('Mesas');
