@@ -1,9 +1,9 @@
 .menu-selector { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 16px; }
-.menu-selector button { min-height: 46px; padding: 11px 20px; border: 1px solid #c9cbbf; border-radius: 12px; color: #263d30; background: #fffdf8; font: inherit; font-weight: 800; cursor: pointer; }
-.menu-selector button[aria-pressed="true"] { border-color: #263d30; color: #fff; background: #263d30; }
-.menu-selector button:focus-visible { outline: 3px solid #b9662f; outline-offset: 3px; }
-.product-menus { display: grid; gap: 8px; margin: 0; padding: 12px; border: 1px solid #d8d3c7; border-radius: 10px; }
+.menu-selector button { min-height: 46px; padding: 11px 20px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); background: var(--surface); font: inherit; font-weight: 800; cursor: pointer; }
+.menu-selector button[aria-pressed="true"] { border-color: var(--selected-border); color: #fff; background: var(--selected-bg); }
+.menu-selector button:focus-visible { outline: 3px solid var(--accent-border); outline-offset: 3px; }
+.product-menus { display: grid; gap: 8px; margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }
 .product-menus legend { font-weight: 800; }
-.product-menus label { display: flex; align-items: center; gap: 8px; }
+.product-menus label { display: flex; flex-direction: row; align-items: center; gap: 8px; }
 .product-menus input[type="checkbox"] { width: 18px; min-height: 18px; margin: 0; }
 @media (max-width: 650px) { .menu-selector button { flex: 1; padding: 11px 12px; } }

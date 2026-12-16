@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <main x-data="kds" x-cloak class="kds-shell">
+    <main x-data="kds" x-cloak class="kds-shell" @ccmm-theme-change.window="theme = $event.detail">
       <header class="kds-header has-account-menu">
         <div>
           <p class="eyebrow">SISTEMA DE COCINA</p>
@@ -28,6 +28,13 @@
           </button>
           <section x-show="accountOpen" x-cloak class="account-popover" aria-label="Mi cuenta">
             <div class="account-summary"><strong x-text="session?.nombre || session?.usuario || 'Sin sesión'"></strong><small x-text="session ? '@' + session.usuario + ' · ' + (session.rol === 'admin' ? 'Administrador' : 'Cocina') : 'Modo sin sesión'"></small></div>
+            <div class="theme-setting">
+              <span>Apariencia</span>
+              <div class="theme-options" role="group" aria-label="Apariencia">
+                <button type="button" class="theme-option" :aria-pressed="theme === 'light'" @click="chooseTheme('light')">Gris claro</button>
+                <button type="button" class="theme-option" :aria-pressed="theme === 'dark'" @click="chooseTheme('dark')">Oscuro</button>
+              </div>
+            </div>
             <button type="button" class="account-action" :disabled="loginBusy || busyItems.length > 0" @click="accountOpen = false; session ? logout() : loginOpen = true" x-text="session ? 'Cerrar sesión' : 'Iniciar sesión'"></button>
           </section>
         </div>

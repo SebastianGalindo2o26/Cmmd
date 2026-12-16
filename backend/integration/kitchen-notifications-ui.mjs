@@ -137,6 +137,22 @@ try {
   assert.equal(await original.evaluate(`document.querySelector('.notification-count') === null`), true);
   await openSession(original, 5, '/admin/');
   await original.until(`document.querySelector('.admin-header .account-trigger')`);
+  // La apariencia se configura por navegador y debe sobrevivir a la recarga.
+  for (const browser of browsers) {
+    await browser.evaluate(`document.querySelector('[aria-label="Menú de usuario"]').click()`);
+    await browser.until(`document.querySelector('.theme-options')?.offsetParent !== null`);
+    await browser.click('Oscuro');
+    await browser.until(`document.documentElement.dataset.theme === 'dark'`);
+    const darkBackground = await browser.evaluate(`getComputedStyle(document.body).backgroundColor`);
+    await browser.call('Page.reload');
+    await browser.until(`document.querySelector('.account-trigger') && document.documentElement.dataset.theme === 'dark'`);
+    assert.equal(await browser.evaluate(`localStorage.getItem('ccmm_appearance')`), 'dark');
+    await browser.evaluate(`document.querySelector('[aria-label="Menú de usuario"]').click()`);
+    await browser.click('Gris claro');
+    await browser.until(`document.documentElement.dataset.theme === 'light'`);
+    assert.notEqual(await browser.evaluate(`getComputedStyle(document.body).backgroundColor`), darkBackground);
+    await browser.evaluate(`document.querySelector('[aria-label="Menú de usuario"]').click()`);
+  }
   await original.evaluate(`document.querySelector('[aria-label="Menú de usuario"]').click()`);
   await original.until(`document.querySelector('.account-summary strong')?.textContent === 'Administrador'`);
   await original.click('Cerrar sesión');

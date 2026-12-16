@@ -4,6 +4,8 @@ dist/
 .env.production
 *.log
 coverage/
+artifacts/
+demo-dist/
 .DS_Store
 Thumbs.db
 backend/uploads/*

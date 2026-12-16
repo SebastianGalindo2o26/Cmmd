@@ -263,6 +263,23 @@ sudo sh infra/deploy-production.sh
 
 El script construye las imágenes, ejecuta las migraciones incluidas en el
 arranque del backend y comprueba `/api/health`. No ejecuta el seed de desarrollo.
+En una instalación nueva, crea tu administrador personal desde una terminal:
+
+```bash
+sudo docker compose --env-file .env -f infra/docker-compose.yml exec backend npm run admin:create
+```
+
+El comando pide nombre, usuario y contraseña confirmada (mínimo 12 caracteres),
+oculta la contraseña y registra la creación en el historial. No sobrescribe
+usuarios existentes ni incluye credenciales predeterminadas. Puedes crear una
+cuenta para el dueño y otra propia para soporte. Entra en `/admin/` y configura
+las mesas, el catálogo y los demás usuarios antes de usar el sistema.
+
+Si olvidas la contraseña de un administrador activo, ejecuta el mismo comando
+con `admin:reset` en lugar de `admin:create`. Requiere acceso a la consola del
+servidor; no desactives `AUTH_REQUIRED` para recuperar el acceso. Los tokens
+emitidos previamente conservan su vencimiento actual (ocho horas).
+
 Para verificar posteriormente:
 
 ```bash
