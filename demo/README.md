@@ -1,10 +1,28 @@
 # Demostración compartida para Vercel
 
+## Empaquetar desde Windows con Node antiguo
+
+Desde una descarga nueva de la rama demo, ejecuta `npm ci` y después
+`npm run package:demo`. Si tu Node es 22.5.1, el segundo comando obtiene un Node
+22 compatible mediante `npm exec` y lo utiliza para compilar y empaquetar.
+Requiere Internet la primera vez, utiliza la caché de npm y no cambia la
+instalación global. Los avisos EBADENGINE durante `npm ci` pueden seguir
+apareciendo mientras el Node global sea antiguo; el empaquetado usa el compatible.
+Si no se puede descargar, el comando explica que hay que actualizar Node.
+
+`npm audit fix` actualiza dependencias, no Node. Usa el lockfile de esta rama,
+ya corregido, en lugar de repetir `npm audit fix --force`. Se verificó el
+empaquetado iniciándolo con Node 22.5.1 y npm 10.8.2, 64 pruebas automáticas y
+el procesamiento de imagen de sharp actualizado. La auditoría npm reportó 0
+vulnerabilidades al realizar esta actualización. El ZIP se genera en
+`artifacts/ccmm-demo-vercel.zip`.
+
 ## Correcciones de reintentos y consumo
 
 Vercel usa Node **22.x** mediante `engines.node`; para compilar localmente con
-Node 22 se exige **22.12.0 o superior**. `.nvmrc` selecciona la rama 22 y el build
-rechaza versiones anteriores antes de borrar la salida. Configuración del
+Node 22 se exige **22.12.0 o superior**. `.nvmrc` selecciona la rama 22; los comandos
+de build/empaquetado preparan un runtime compatible si el local es antiguo,
+antes de borrar la salida. Configuración del
 repositorio: Other, `npm ci`, `npm run build:demo`, salida `demo-dist` y variable
 de servidor `DEMO_DATABASE_URL`. El paquete portable conserva salida `public`.
 
